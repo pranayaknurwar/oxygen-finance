@@ -82,7 +82,10 @@ function createApp(options = {}) {
         database: dbOk ? 'connected' : 'unreachable',
         storage: config.DATABASE_STORAGE,
         platform: config.IS_VERCEL ? 'vercel' : 'node',
+        vercelEnv: config.VERCEL_ENV,
         sessionSecretConfigured: !config.SESSION_SECRET_ERROR,
+        sessionSecretReason: config.SESSION_SECRET_META.reason,
+        sessionSecretMinLength: config.SESSION_SECRET_META.minLength,
         environment: config.NODE_ENV,
         uptimeSeconds: Math.floor(process.uptime()),
         timestamp: new Date().toISOString()
@@ -99,12 +102,15 @@ function createApp(options = {}) {
     }
   });
 
-  // Surface missing production SESSION_SECRET clearly on dynamic/session routes instead of crashing invocation.
+  // Surface missing/short production SESSION_SECRET clearly on dynamic/session routes instead of crashing invocation.
   app.use((req, res, next) => {
     if (config.SESSION_SECRET_ERROR) {
       return res.status(500).json({
         success: false,
-        code: 'MISSING_SESSION_SECRET',
+        code:
+          config.SESSION_SECRET_META.reason === 'too_short'
+            ? 'INVALID_SESSION_SECRET'
+            : 'MISSING_SESSION_SECRET',
         error: config.SESSION_SECRET_ERROR
       });
     }
@@ -123,23 +129,26 @@ function createApp(options = {}) {
   app.use(express.json({ limit: '1mb' }));
   app.use(express.urlencoded({ extended: false, limit: '1mb' }));
 
-  app.use(
-    session({
-      name: 'oxygen.sid',
-      secret: config.SESSION_SECRET || 'unconfigured-dev-fallback-only',
-      store: sessionStore,
-      resave: false,
-      saveUninitialized: false,
-      rolling: true,
-      cookie: {
-        httpOnly: true,
-        sameSite: 'lax',
-        secure: config.IS_PRODUCTION,
-        maxAge: config.SESSION_MAX_AGE_MS,
-        path: '/'
-      }
-    })
-  );
+  // Only mount express-session when a validated SESSION_SECRET is available (no hardcoded fallback string).
+  if (!config.SESSION_SECRET_ERROR) {
+    app.use(
+      session({
+        name: 'oxygen.sid',
+        secret: config.SESSION_SECRET,
+        store: sessionStore,
+        resave: false,
+        saveUninitialized: false,
+        rolling: true,
+        cookie: {
+          httpOnly: true,
+          sameSite: 'lax',
+          secure: config.IS_PRODUCTION,
+          maxAge: config.SESSION_MAX_AGE_MS,
+          path: '/'
+        }
+      })
+    );
+  }
 
   app.use(attachUser);
   app.use('/api', apiLimiter, csrfProtection, apiRoutes);
