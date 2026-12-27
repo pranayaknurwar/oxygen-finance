@@ -1,4 +1,3 @@
-/* OXYGEN API Client with automatic CSRF token management */
 (function (window) {
   'use strict';
 
@@ -24,7 +23,6 @@
         csrfToken = data.csrfToken || null;
       }
     } catch (_) {
-      // ignore
     }
     return csrfToken;
   }

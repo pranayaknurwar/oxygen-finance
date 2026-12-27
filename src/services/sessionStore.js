@@ -1,15 +1,13 @@
 const session = require('express-session');
+const config = require('../config/env');
 
-/**
- * Custom SQLite-backed express-session Store using better-sqlite3.
- * Persists sessions across server restarts and deployments.
- */
 class SQLiteSessionStore extends session.Store {
   constructor(db, options = {}) {
     super();
     this.db = db;
     this.ttlMs = options.ttlMs || 7 * 24 * 60 * 60 * 1000;
     this.cleanupIntervalMs = options.cleanupIntervalMs || 15 * 60 * 1000;
+    this.writeCount = 0;
 
     this.getStmt = this.db.prepare(
       'SELECT sess, expired FROM sessions WHERE sid = ? AND expired > ?'
@@ -23,19 +21,20 @@ class SQLiteSessionStore extends session.Store {
     this.touchStmt = this.db.prepare('UPDATE sessions SET expired = ? WHERE sid = ?');
     this.pruneStmt = this.db.prepare('DELETE FROM sessions WHERE expired <= ?');
 
-    // Run initial cleanup
     this.prune();
 
-    this.timer = setInterval(() => {
-      try {
-        this.prune();
-      } catch (_) {
-        // ignore background cleanup errors
-      }
-    }, this.cleanupIntervalMs);
+    this.timer = null;
+    if (!config.IS_VERCEL) {
+      this.timer = setInterval(() => {
+        try {
+          this.prune();
+        } catch (_) {
+        }
+      }, this.cleanupIntervalMs);
 
-    if (typeof this.timer.unref === 'function') {
-      this.timer.unref();
+      if (typeof this.timer.unref === 'function') {
+        this.timer.unref();
+      }
     }
   }
 
@@ -75,6 +74,10 @@ class SQLiteSessionStore extends session.Store {
     try {
       const expired = this._getExpiry(sess);
       this.setStmt.run(sid, JSON.stringify(sess), expired);
+      this.writeCount++;
+      if (config.IS_VERCEL && this.writeCount % 25 === 0) {
+        this.prune();
+      }
       return callback && callback(null);
     } catch (err) {
       return callback && callback(err);

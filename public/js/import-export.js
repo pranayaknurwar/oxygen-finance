@@ -1,4 +1,3 @@
-/* OXYGEN CSV Import / Export & Import History Controller */
 (function () {
   'use strict';
 
@@ -90,7 +89,6 @@
     document.getElementById('csv-wizard-steps').classList.remove('hidden');
     document.getElementById('csv-import-result').classList.add('hidden');
 
-    // File / statement metadata
     const info = document.getElementById('selected-file-info');
     info.classList.remove('hidden');
     document.getElementById('file-name-display').textContent = data.filename;
@@ -121,7 +119,6 @@
     document.getElementById('csv-date-format').value = data.dateFormat || 'AUTO';
     renderMappingControls();
 
-    // Raw preview table
     const rawHead = document.getElementById('raw-preview-head');
     const rawBody = document.getElementById('raw-preview-body');
     rawHead.innerHTML = '<tr>' + activeHeaders.map((h) => `<th class="px-3 py-2 text-left text-xs font-semibold text-slate-500 uppercase whitespace-nowrap">${app.escapeHtml(h)}</th>`).join('') + '</tr>';
@@ -131,7 +128,6 @@
       '</tr>'
     ).join('');
 
-    // Validation results
     const mapErrEl = document.getElementById('mapping-error-box');
     const summaryWrap = document.getElementById('validation-summary-wrap');
     const confirmBtn = document.getElementById('btn-confirm-import');
@@ -153,7 +149,6 @@
     document.getElementById('val-dup').textContent = s.duplicateCount;
     document.getElementById('val-invalid').textContent = s.invalidCount;
 
-    // Render valid sample
     const validBody = document.getElementById('valid-preview-body');
     validBody.innerHTML = (data.validSample || []).length === 0
       ? '<tr><td colspan="5" class="py-4 text-center text-xs text-slate-500">No new valid rows to import.</td></tr>'
@@ -167,7 +162,6 @@
           </tr>
         `).join('');
 
-    // Render duplicates sample
     const dupSection = document.getElementById('dup-preview-section');
     const dupBody = document.getElementById('dup-preview-body');
     if (s.duplicateCount > 0) {
@@ -185,7 +179,6 @@
       dupSection.classList.add('hidden');
     }
 
-    // Render invalid sample
     const invSection = document.getElementById('invalid-preview-section');
     const invBody = document.getElementById('invalid-preview-body');
     if (s.invalidCount > 0) {
@@ -290,7 +283,7 @@
       const res = await api.get('/api/import/history');
       const rows = res.data || [];
       if (rows.length === 0) {
-        tbody.innerHTML = '<tr><td colspan="7" class="py-8 text-center text-sm text-slate-500">No CSV imports yet.</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="7" class="py-8 text-center text-sm text-slate-500">No statement imports yet.</td></tr>';
         return;
       }
 
@@ -348,7 +341,6 @@
     document.getElementById('csv-date-format').value = 'AUTO';
     populateExportFilters();
 
-    // Mode tabs (Upload File vs Paste Text)
     const tabUpload = document.getElementById('tab-upload-file');
     const tabPaste = document.getElementById('tab-paste-text');
     const panelUpload = document.getElementById('panel-upload-file');
@@ -380,7 +372,6 @@
       }
     });
 
-    // Drag & Drop handlers
     const dropzone = document.getElementById('csv-dropzone');
     const fileInput = document.getElementById('csv-file-input');
 
@@ -423,7 +414,6 @@
         : 'Save Import Log (0 Valid Rows)';
     });
 
-    // Confirm import
     document.getElementById('btn-confirm-import').addEventListener('click', async () => {
       if (!activePreviewId) return;
       const btn = document.getElementById('btn-confirm-import');
@@ -478,7 +468,6 @@
       }
     });
 
-    // Export CSV
     document.getElementById('btn-export-csv').addEventListener('click', () => {
       const qs = new URLSearchParams();
       const type = document.getElementById('exp-type').value;

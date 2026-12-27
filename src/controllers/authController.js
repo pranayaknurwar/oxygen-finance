@@ -1,3 +1,4 @@
+const config = require('../config/env');
 const authService = require('../services/authService');
 const { ensureCsrfToken } = require('../middleware/csrf');
 const { AppError } = require('../utils/errors');
@@ -88,6 +89,7 @@ function logout(req, res, next) {
     res.clearCookie('oxygen.sid', {
       httpOnly: true,
       sameSite: 'lax',
+      secure: config.IS_PRODUCTION,
       path: '/'
     });
     return res.json({ success: true, message: 'Logged out successfully.' });

@@ -67,7 +67,6 @@ async function authenticateUser({ email, password }) {
     .get(normalizedEmail);
 
   if (!row) {
-    // Timing mitigation with a dummy compare isn't strictly required here but prevents trivial enumeration gaps
     await bcrypt.compare(password, '$2b$10$CwTycUXWue0Thq9StjUM0uJ8uP2rI2qX8W0n9X0p3gE8d6hH9zZ2.');
     throw new AppError('Invalid email or password.', 401, 'INVALID_CREDENTIALS');
   }

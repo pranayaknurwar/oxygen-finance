@@ -10,18 +10,12 @@ const SUPPORTED_CURRENCIES = Object.freeze({
   JPY: { code: 'JPY', symbol: '¥', name: 'Japanese Yen (¥)', locale: 'ja-JP' }
 });
 
-/**
- * Safely parse a monetary input (string or number) into integer minor units (e.g. paise/cents).
- * Uses string math to avoid IEEE-754 floating-point precision loss.
- * Returns null if invalid.
- */
 function parseAmountToMinor(input) {
   if (input === null || input === undefined) return null;
 
   let raw = String(input).trim();
   if (!raw) return null;
 
-  // Strip common currency symbols, whitespace, trailing "/-" and grouping commas
   raw = raw.replace(/[₹$€£¥,\s\u00A0]/g, '');
   raw = raw.replace(/\/-+$/, '');
   raw = raw.replace(/^(INR|USD|EUR|GBP|AUD|CAD|SGD|AED|JPY|Rs\.?|Re\.?)/i, '');
@@ -29,7 +23,6 @@ function parseAmountToMinor(input) {
   raw = raw.replace(/^(DR|CR)\.?/i, '');
   raw = raw.trim();
 
-  // Handle parentheses negative format e.g. (450.50)
   let negative = false;
   if (/^\(.+\)$/.test(raw)) {
     negative = true;
@@ -52,7 +45,6 @@ function parseAmountToMinor(input) {
   const fracStr = (parts[1] || '').padEnd(2, '0');
   const minor = major * 100n + BigInt(fracStr);
 
-  // Ensure safe JS integer range (up to ~90 trillion major units)
   if (minor > BigInt(Number.MAX_SAFE_INTEGER)) {
     return null;
   }
@@ -61,9 +53,6 @@ function parseAmountToMinor(input) {
   return negative ? -result : result;
 }
 
-/**
- * Convert integer minor units to a plain decimal string (e.g. 45050 -> "450.50").
- */
 function minorToDecimalString(minorUnits) {
   const value = Math.trunc(Number(minorUnits) || 0);
   const sign = value < 0 ? '-' : '';
@@ -73,9 +62,6 @@ function minorToDecimalString(minorUnits) {
   return `${sign}${major}.${minor}`;
 }
 
-/**
- * Convert integer minor units to a numeric major value for Chart.js plotting.
- */
 function minorToMajorNumber(minorUnits) {
   const value = Math.trunc(Number(minorUnits) || 0);
   return value / 100;

@@ -14,13 +14,9 @@ function getMonthLabels() {
   return ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 }
 
-/**
- * Compute dashboard summary cards, recent transactions, budget progress, and real insights.
- */
 function getDashboardSummary(userId, startDate, endDate) {
   const db = getDb();
 
-  // Overall all-time net balance
   const allTime = db
     .prepare(
       `SELECT
@@ -33,7 +29,6 @@ function getDashboardSummary(userId, startDate, endDate) {
 
   const totalBalance = allTime.total_income - allTime.total_expense;
 
-  // Period income & expense
   const periodTotals = db
     .prepare(
       `SELECT
@@ -51,7 +46,6 @@ function getDashboardSummary(userId, startDate, endDate) {
       ? Math.round((netSavings / periodTotals.income) * 1000) / 10
       : 0;
 
-  // Monthly budget progress for the month of endDate (or current month if all_time)
   const refDate =
     endDate === '2100-12-31' ? new Date() : new Date(`${endDate}T00:00:00`);
   const budgetYear = refDate.getFullYear();
@@ -87,7 +81,6 @@ function getDashboardSummary(userId, startDate, endDate) {
 
   const budgetState = getBudgetStatus(monthExpense, activeBudgetAmount);
 
-  // Category budgets for alerts / progress list
   const categoryBudgets = db
     .prepare(
       `SELECT
@@ -116,7 +109,6 @@ function getDashboardSummary(userId, startDate, endDate) {
       ...getBudgetStatus(row.spent_amount, row.budget_amount)
     }));
 
-  // Recent transactions within selected period
   const recentTransactions = db
     .prepare(
       `SELECT
@@ -132,7 +124,6 @@ function getDashboardSummary(userId, startDate, endDate) {
     )
     .all(userId, startDate, endDate);
 
-  // Top spending category in period
   const topCategory = db
     .prepare(
       `SELECT
@@ -148,13 +139,12 @@ function getDashboardSummary(userId, startDate, endDate) {
     )
     .get(userId, startDate, endDate);
 
-  // Real data-driven spending insights
   const insights = [];
   if (periodTotals.count === 0) {
     insights.push({
       level: 'info',
       title: 'No transactions in this period',
-      message: 'Add a transaction or import a CSV file to start seeing live financial insights.'
+      message: 'Add a transaction or import a bank/UPI statement to start seeing live financial insights.'
     });
   } else {
     if (topCategory && periodTotals.expense > 0) {
@@ -232,9 +222,6 @@ function getDashboardSummary(userId, startDate, endDate) {
   };
 }
 
-/**
- * Return notifications derived strictly from real database state (budget warnings/exceeded + recent imports).
- */
 function getRealNotifications(userId) {
   const db = getDb();
   const now = new Date();
@@ -299,7 +286,7 @@ function getRealNotifications(userId) {
     notifications.push({
       id: `import-${imp.id}`,
       level: imp.status === 'failed' ? 'danger' : imp.failed_rows > 0 ? 'warning' : 'success',
-      title: `CSV Import: ${imp.filename}`,
+      title: `Import: ${imp.filename}`,
       message: `${imp.imported_rows} imported${imp.failed_rows > 0 ? `, ${imp.failed_rows} failed` : ''}.`,
       link: '/import-export.html'
     });
@@ -308,15 +295,11 @@ function getRealNotifications(userId) {
   return notifications;
 }
 
-/**
- * Compute chart series for Dashboard: Income vs Expense, trend line, and category breakdown.
- */
 function getDashboardCharts(userId, startDate, endDate) {
   const db = getDb();
   const isAllTime = startDate === '1900-01-01' && endDate === '2100-12-31';
   const days = isAllTime ? 365 : getDaysBetweenInclusive(startDate, endDate);
 
-  // If range <= 62 days, group trend by day; otherwise group by YYYY-MM month
   const groupByMonth = isAllTime || days > 62;
 
   let trendRows;
@@ -381,9 +364,6 @@ function getDashboardCharts(userId, startDate, endDate) {
   };
 }
 
-/**
- * Full monthly analytics report for a given year (or custom date range / category / type filter).
- */
 function getMonthlyAnalytics(userId, { year, month = null, startDate = null, endDate = null, categoryId = null, type = null }) {
   const db = getDb();
   const labels = getMonthLabels();
@@ -435,7 +415,6 @@ function getMonthlyAnalytics(userId, { year, month = null, startDate = null, end
     };
   });
 
-  // Summary across selected range
   const summaryRow = db
     .prepare(
       `SELECT
@@ -472,7 +451,6 @@ function getMonthlyAnalytics(userId, { year, month = null, startDate = null, end
       )
       .get(...topCatParams) || null;
 
-  // Budget utilization for active year/month
   const budgetRows = db
     .prepare(
       `SELECT

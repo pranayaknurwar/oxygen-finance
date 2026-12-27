@@ -12,7 +12,6 @@
     @apply bg-slate-50 text-slate-900 dark:bg-navy-950 dark:text-slate-100 antialiased transition-colors duration-200;
   }
 
-  /* Custom refined scrollbar */
   ::-webkit-scrollbar {
     width: 7px;
     height: 7px;

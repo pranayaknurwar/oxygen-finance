@@ -1,4 +1,7 @@
+const path = require('path');
 const config = require('../config/env');
+
+const PUBLIC_INDEX_PATH = path.join(__dirname, '..', '..', 'public', 'index.html');
 
 function notFoundHandler(req, res) {
   if (req.path.startsWith('/api/')) {
@@ -8,16 +11,14 @@ function notFoundHandler(req, res) {
       code: 'NOT_FOUND'
     });
   }
-  return res.status(404).sendFile('index.html', { root: 'public' });
+  return res.status(404).sendFile(PUBLIC_INDEX_PATH);
 }
 
-// eslint-disable-next-line no-unused-vars
 function errorHandler(err, req, res, _next) {
-  // Handle multer upload errors cleanly
   if (err && err.name === 'MulterError') {
     const message =
       err.code === 'LIMIT_FILE_SIZE'
-        ? 'File exceeds maximum allowed size of 5 MB.'
+        ? `File exceeds maximum allowed size of ${config.MAX_UPLOAD_MB} MB.`
         : err.message;
     return res.status(400).json({
       success: false,
@@ -26,7 +27,6 @@ function errorHandler(err, req, res, _next) {
     });
   }
 
-  // Handle malformed JSON body
   if (err && err.type === 'entity.parse.failed') {
     return res.status(400).json({
       success: false,

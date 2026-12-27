@@ -11,15 +11,7 @@ const { csrfProtection } = require('./middleware/csrf');
 const { apiLimiter } = require('./middleware/rateLimiter');
 const { requestLogger } = require('./middleware/logger');
 const { notFoundHandler, errorHandler } = require('./middleware/errorHandler');
-
-const authRoutes = require('./routes/authRoutes');
-const transactionRoutes = require('./routes/transactionRoutes');
-const categoryRoutes = require('./routes/categoryRoutes');
-const budgetRoutes = require('./routes/budgetRoutes');
-const dashboardRoutes = require('./routes/dashboardRoutes');
-const analyticsRoutes = require('./routes/analyticsRoutes');
-const { importRouter, exportRouter } = require('./routes/importExportRoutes');
-const settingsRoutes = require('./routes/settingsRoutes');
+const apiRoutes = require('./routes');
 
 function createApp(options = {}) {
   const db = initDatabase(options.databasePath || null);
@@ -28,10 +20,10 @@ function createApp(options = {}) {
   });
 
   const app = express();
+  app.disable('x-powered-by');
   app.set('trust proxy', 1);
   app.locals.sessionStore = sessionStore;
 
-  // Security headers with Helmet
   app.use(
     helmet({
       contentSecurityPolicy: {
@@ -54,11 +46,9 @@ function createApp(options = {}) {
 
   app.use(requestLogger);
 
-  // Body parsing with conservative limits
   app.use(express.json({ limit: '1mb' }));
   app.use(express.urlencoded({ extended: false, limit: '1mb' }));
 
-  // Secure session cookie backed by SQLite
   app.use(
     session({
       name: 'oxygen.sid',
@@ -77,7 +67,6 @@ function createApp(options = {}) {
     })
   );
 
-  // Health check endpoint (for Render.com and uptime monitoring)
   app.get('/health', (_req, res) => {
     try {
       const dbOk = checkDbHealth();
@@ -92,6 +81,8 @@ function createApp(options = {}) {
         status: 'ok',
         service: 'OXYGEN',
         database: 'connected',
+        platform: config.IS_VERCEL ? 'vercel' : 'node',
+        storage: config.IS_VERCEL ? 'ephemeral-tmp' : 'disk',
         environment: config.NODE_ENV,
         uptimeSeconds: Math.floor(process.uptime()),
         timestamp: new Date().toISOString()
@@ -106,10 +97,8 @@ function createApp(options = {}) {
     }
   });
 
-  // Attach user if session cookie is present
   app.use(attachUser);
 
-  // Serve vendor libraries locally (no external CDN dependency!)
   const nodeModulesDir = path.join(__dirname, '..', 'node_modules');
   app.use(
     '/vendor/chart.js',
@@ -120,23 +109,10 @@ function createApp(options = {}) {
     express.static(path.join(nodeModulesDir, 'lucide', 'dist', 'umd'), { maxAge: '7d' })
   );
 
-  // Rate limit + CSRF on API routes
-  app.use('/api', apiLimiter, csrfProtection);
-
-  // REST API Routes
-  app.use('/api/auth', authRoutes);
-  app.use('/api/transactions', transactionRoutes);
-  app.use('/api/categories', categoryRoutes);
-  app.use('/api/budgets', budgetRoutes);
-  app.use('/api/dashboard', dashboardRoutes);
-  app.use('/api/analytics', analyticsRoutes);
-  app.use('/api/import', importRouter);
-  app.use('/api/export', exportRouter);
-  app.use('/api/settings', settingsRoutes);
+  app.use('/api', apiLimiter, csrfProtection, apiRoutes);
 
   const publicDir = path.join(__dirname, '..', 'public');
 
-  // Public auth pages (redirect to dashboard if already signed in)
   app.get(['/', '/index.html', '/login'], (req, res) => {
     if (req.user) return res.redirect('/dashboard.html');
     return res.sendFile(path.join(publicDir, 'index.html'));
@@ -146,7 +122,6 @@ function createApp(options = {}) {
     return res.sendFile(path.join(publicDir, 'register.html'));
   });
 
-  // Protected application HTML pages
   const protectedPages = [
     'dashboard.html',
     'transactions.html',
@@ -162,7 +137,6 @@ function createApp(options = {}) {
     });
   }
 
-  // Static assets (css, js, images)
   app.use(
     express.static(publicDir, {
       index: false,

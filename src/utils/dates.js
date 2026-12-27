@@ -43,9 +43,6 @@ function isValidCalendarDate(year, month, day) {
   );
 }
 
-/**
- * Strictly validate an ISO date string YYYY-MM-DD.
- */
 function isValidISODate(str) {
   if (typeof str !== 'string') return false;
   const trimmed = str.trim();
@@ -58,16 +55,11 @@ function isValidISODate(str) {
   );
 }
 
-/**
- * Parse a date string using an explicit format (YYYY-MM-DD, DD/MM/YYYY, MM/DD/YYYY).
- * Returns normalized YYYY-MM-DD or null if invalid.
- */
 function parseDateWithFormat(str, format = 'YYYY-MM-DD') {
   if (typeof str !== 'string') return null;
   const raw = str.trim();
   if (!raw) return null;
 
-  // Accept ISO datetime prefix (e.g. 2026-12-01T00:00:00Z) when format is YYYY-MM-DD
   if (format === 'YYYY-MM-DD') {
     const match = /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})(?:[T\s].*)?$/.exec(raw);
     if (!match) return null;
@@ -102,15 +94,9 @@ function parseDateWithFormat(str, format = 'YYYY-MM-DD') {
   return null;
 }
 
-/**
- * Flexibly parse common bank, UPI (PhonePe/GPay/Paytm), and spreadsheet date strings.
- * Handles: YYYY-MM-DD, DD/MM/YYYY, MM/DD/YYYY, DD-MM-YY, "20 Dec, 2026", "Dec 20, 2026",
- * "20-Dec-2026", "20-Dec-26", "20 Dec", Excel serial numbers, etc.
- */
 function parseFlexibleDate(input, preferredNumericFormat = 'DD/MM/YYYY', fallbackYear = new Date().getFullYear()) {
   if (input === null || input === undefined) return null;
 
-  // Excel serial date numbers (e.g. 46012)
   if (typeof input === 'number' && Number.isFinite(input) && input > 20000 && input < 80000) {
     const excelEpoch = Date.UTC(1899, 11, 30);
     const d = new Date(excelEpoch + Math.round(input) * 86400000);
@@ -124,7 +110,6 @@ function parseFlexibleDate(input, preferredNumericFormat = 'DD/MM/YYYY', fallbac
   const raw = String(input).trim().replace(/\s+/g, ' ');
   if (!raw) return null;
 
-  // 1. ISO YYYY-MM-DD or YYYY/MM/DD (with optional time)
   let m = /^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})(?:[T\s].*)?$/.exec(raw);
   if (m) {
     const y = Number.parseInt(m[1], 10);
@@ -133,7 +118,6 @@ function parseFlexibleDate(input, preferredNumericFormat = 'DD/MM/YYYY', fallbac
     if (isValidCalendarDate(y, mo, d)) return `${y}-${pad2(mo)}-${pad2(d)}`;
   }
 
-  // 2. Named month first: "Dec 20, 2026" / "Dec 20 2026" / "December 20, 2026" / "Dec 20"
   m = /^([A-Za-z]{3,9})[\s.,-]+(\d{1,2})(?:st|nd|rd|th)?(?:[\s,.-]+(\d{2,4}))?(?:\s+.*)?$/.exec(raw);
   if (m && MONTH_NAME_MAP[m[1].toLowerCase()]) {
     const mo = MONTH_NAME_MAP[m[1].toLowerCase()];
@@ -142,7 +126,6 @@ function parseFlexibleDate(input, preferredNumericFormat = 'DD/MM/YYYY', fallbac
     if (isValidCalendarDate(y, mo, d)) return `${y}-${pad2(mo)}-${pad2(d)}`;
   }
 
-  // 3. Day first with named month: "20 Dec, 2026" / "20-Dec-2026" / "20-Dec-26" / "20 Dec"
   m = /^(\d{1,2})(?:st|nd|rd|th)?[\s,./-]+([A-Za-z]{3,9})(?:[\s,./-]+(\d{2,4}))?(?:\s+.*)?$/.exec(raw);
   if (m && MONTH_NAME_MAP[m[2].toLowerCase()]) {
     const d = Number.parseInt(m[1], 10);
@@ -151,14 +134,12 @@ function parseFlexibleDate(input, preferredNumericFormat = 'DD/MM/YYYY', fallbac
     if (isValidCalendarDate(y, mo, d)) return `${y}-${pad2(mo)}-${pad2(d)}`;
   }
 
-  // 4. Numeric DD/MM/YYYY, MM/DD/YYYY, DD-MM-YY
   m = /^(\d{1,2})[/\-.](\d{1,2})[/\-.](\d{2,4})(?:[T\s].*)?$/.exec(raw);
   if (m) {
     const p1 = Number.parseInt(m[1], 10);
     const p2 = Number.parseInt(m[2], 10);
     const y = m[3].length === 2 ? expandTwoDigitYear(m[3]) : Number.parseInt(m[3], 10);
 
-    // If one part > 12, resolve unambiguously
     if (p1 > 12 && p2 <= 12 && isValidCalendarDate(y, p2, p1)) {
       return `${y}-${pad2(p2)}-${pad2(p1)}`;
     }
@@ -177,9 +158,6 @@ function parseFlexibleDate(input, preferredNumericFormat = 'DD/MM/YYYY', fallbac
   return null;
 }
 
-/**
- * Compute startDate / endDate (YYYY-MM-DD) for dashboard presets.
- */
 function resolveDateRange(period = 'this_month', customStart = null, customEnd = null, now = new Date()) {
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
   let start;
@@ -216,7 +194,6 @@ function resolveDateRange(period = 'this_month', customStart = null, customEnd =
           return { period: 'custom', startDate: s, endDate: e };
         }
       }
-      // Fallback to this month if custom dates invalid
       start = new Date(today.getFullYear(), today.getMonth(), 1);
       end = new Date(today.getFullYear(), today.getMonth() + 1, 0);
       return { period: 'this_month', startDate: formatISODate(start), endDate: formatISODate(end) };

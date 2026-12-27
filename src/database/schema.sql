@@ -1,6 +1,3 @@
--- OXYGEN Expense Tracker Database Schema
--- All monetary amounts are stored as INTEGER minor units (e.g. paise/cents).
-
 CREATE TABLE IF NOT EXISTS users (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   name TEXT NOT NULL,
@@ -75,7 +72,29 @@ CREATE TABLE IF NOT EXISTS sessions (
   expired INTEGER NOT NULL
 );
 
--- Indexes for fast queries and uniqueness
+CREATE TABLE IF NOT EXISTS import_previews (
+  id TEXT PRIMARY KEY,
+  user_id INTEGER NOT NULL,
+  filename TEXT NOT NULL,
+  size_bytes INTEGER NOT NULL DEFAULT 0,
+  source_format TEXT NOT NULL DEFAULT 'csv',
+  detected_app TEXT NOT NULL DEFAULT 'Bank / Statement',
+  parser_note TEXT NOT NULL DEFAULT '',
+  skipped_failed_count INTEGER NOT NULL DEFAULT 0,
+  headers_json TEXT NOT NULL,
+  raw_rows_json TEXT NOT NULL,
+  detected_mapping_json TEXT NOT NULL,
+  expires_at INTEGER NOT NULL,
+  created_at INTEGER NOT NULL,
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_import_previews_expires
+  ON import_previews(expires_at);
+
+CREATE INDEX IF NOT EXISTS idx_import_previews_user
+  ON import_previews(user_id);
+
 CREATE INDEX IF NOT EXISTS idx_transactions_user_date
   ON transactions(user_id, transaction_date DESC, id DESC);
 

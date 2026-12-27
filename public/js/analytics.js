@@ -1,4 +1,3 @@
-/* OXYGEN Analytics & Reports Controller */
 (function () {
   'use strict';
 
@@ -86,7 +85,6 @@
       }
     };
 
-    // 1. Income vs Expense grouped bar
     charts.push(new Chart(document.getElementById('an-chart-ie'), {
       type: 'bar',
       data: {
@@ -121,7 +119,6 @@
       }
     }));
 
-    // 2. Monthly Spending Trends
     charts.push(new Chart(document.getElementById('an-chart-spending'), {
       type: 'line',
       data: {
@@ -151,7 +148,6 @@
       }
     }));
 
-    // 3. Category-wise Expenses
     const cats = catData.categories || [];
     const catCanvas = document.getElementById('an-chart-categories');
     const catEmpty = document.getElementById('an-cat-empty');
@@ -193,7 +189,6 @@
       }));
     }
 
-    // 4. Savings Trends
     charts.push(new Chart(document.getElementById('an-chart-savings'), {
       type: 'line',
       data: {
@@ -222,7 +217,6 @@
       }
     }));
 
-    // 5. Budget Utilization
     const budCanvas = document.getElementById('an-chart-budgets');
     const budEmpty = document.getElementById('an-bud-empty');
     const budgets = monthlyData.budgets || [];

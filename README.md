@@ -1,50 +1,43 @@
 # OXYGEN — Personal Finance & Expense Tracker
 
-**OXYGEN** is a production-ready, secure, full-stack personal finance and expense tracking web application built with **HTML5, Tailwind CSS, Vanilla JavaScript, Chart.js, Lucide Icons, Node.js, Express.js, and SQLite (`better-sqlite3`)**, engineered for deployment on **Render.com** with a **Persistent Disk**.
+**OXYGEN** is a full-stack personal finance and expense tracking web application built with **HTML5, Tailwind CSS, Vanilla JavaScript, Chart.js, Lucide Icons, Node.js, Express.js, and SQLite (`better-sqlite3`)**, configured for deployment on **Vercel**.
 
 ---
 
 ## Features
 
 - **Authentication & Multi-User Isolation**
-  - Registration, login, logout with `bcrypt` password hashing
+  - Registration, login, and logout with `bcrypt` password hashing
   - SQLite-backed `express-session` store (HTTP-only, `SameSite=Lax`, `Secure` in production)
   - Synchronizer-token CSRF protection (`X-CSRF-Token`)
   - Login & registration rate limiting (`express-rate-limit`)
-  - Strict per-user database isolation across all APIs
+  - Strict per-user database isolation across every API route
 - **Dynamic Financial Dashboard**
-  - Live Balance, Income, Expenses, and Monthly Savings cards
+  - Live Balance, Income, Expenses, and Monthly Savings KPI cards
   - Date filters: Today, This Week, This Month, Last Month, This Year, Custom Range
   - Income vs Expense, Cashflow Trends, and Category Breakdown charts (Chart.js)
-  - Monthly budget progress tracker & real data-driven spending insights
-  - Quick Add Transaction modal & live notification alerts
+  - Monthly budget progress tracker, spending insights, Quick Add modal, and real-time alerts
 - **Transaction & Category Management**
-  - Full CRUD with view-details modal, edit modal, and delete confirmation
+  - Full CRUD with detail modal, edit modal, and delete confirmation
   - Search, type/category/date/amount filtering, sorting, and pagination
   - Default income & expense categories + custom category CRUD with icon picker
   - Prevents unsafe deletion of categories in use
 - **Budget Management**
-  - Overall monthly budget and category-wise monthly budgets
+  - Overall monthly and category-wise budgets
   - Real-time utilization tracking with Green (`<80%`), Yellow (`80–99%`), and Red (`>=100%`) indicators
-  - Automatic budget warning banners and header alert notifications
 - **Analytics & Reports**
-  - 5 Chart.js visualizations: Income vs Expense, Monthly Spending Trends, Category-wise Breakdown, Savings Trends, and Budget Utilization
-  - Filters by year, month, date range, category, and type
-  - CSV report export
-- **CSV Import / Export System**
-  - Drag-and-drop upload, 5 MB limit, up to 10,000 rows per import
-  - RFC-4180 parsing (quoted fields, commas, escaped quotes, BOM, CRLF/LF)
-  - Auto-column detection + manual column mapping (including `Debit` / `Credit` columns)
-  - Explicit date format selection (`YYYY-MM-DD`, `DD/MM/YYYY`, `MM/DD/YYYY`)
-  - SHA-256 transaction fingerprinting for duplicate detection
-  - Atomic SQLite transaction commit (all-or-nothing rollback on unexpected failure)
-  - Import history with downloadable error report CSV for invalid rows
-  - Formula-injection protection on CSV exports (`=`, `+`, `-`, `@`, `\t`, `\r`)
-  - Sample CSV template download
-- **Settings & Personalization**
-  - Default Dark + Emerald Green theme with persistent Light/Dark toggle
+  - 5 Chart.js charts: Income vs Expense, Monthly Spending Trends, Category Breakdown, Savings Trends, Budget Utilization
+  - Filters by year, month, date range, category, and type + CSV report export
+- **Universal Statement Import & CSV Export**
+  - Supports **PDF** (including password-protected statements), **Excel (`.xlsx`, `.xls`, `.ods`)**, **CSV/TSV/TXT**, and **pasted UPI / SMS alert text**
+  - Recognizes **PhonePe, Google Pay, Paytm, Amazon Pay, BHIM, CRED, HDFC, SBI, ICICI, Axis, and Kotak**
+  - Auto-skips bank preamble banners & failed/pending UPI attempts
+  - Auto-categorizes merchants, detects duplicates via SHA-256 fingerprinting, supports manual column mapping, and commits atomically inside SQLite transactions
+  - Import history with downloadable error report CSV and formula-injection-safe CSV export
+- **Settings**
+  - Dark + Emerald Green (default) and Light theme toggle
   - Currency preference (default **INR ₹**; exact integer minor-unit storage)
-  - Date format preference, password change, email update with password verification, and confirmed account deletion
+  - Date format preference, email update with password verification, password change, and confirmed account deletion
 
 ---
 
@@ -56,8 +49,9 @@
 | Charts & Icons | Chart.js (local vendor), Lucide Icons (local vendor) |
 | Backend | Node.js, Express.js (REST API) |
 | Database | SQLite via `better-sqlite3` (WAL mode, foreign keys, integer minor units) |
+| Statement Parsing | `pdfjs-dist` (PDF), `xlsx` (Excel), custom RFC-4180 CSV/UPI parser |
 | Security | `bcrypt`, `helmet`, `express-session`, CSRF tokens, `express-rate-limit` |
-| Deployment | GitHub, Render.com, Render Persistent Disk (`/var/data/oxygen.db`) |
+| Deployment | GitHub + Vercel (`vercel.json` + `api/index.js`) |
 
 ---
 
@@ -65,114 +59,99 @@
 
 ```text
 Practical_02/
+├── api/
+│   └── index.js                # Vercel serverless entrypoint
 ├── public/
-│   ├── index.html
-│   ├── register.html
-│   ├── dashboard.html
-│   ├── transactions.html
-│   ├── budgets.html
-│   ├── analytics.html
-│   ├── import-export.html
-│   ├── settings.html
-│   ├── css/
-│   │   ├── input.css
-│   │   └── style.css
-│   ├── js/
-│   │   ├── api.js
-│   │   ├── app.js
-│   │   ├── auth.js
-│   │   ├── dashboard.js
-│   │   ├── transactions.js
-│   │   ├── budgets.js
-│   │   ├── analytics.js
-│   │   ├── import-export.js
-│   │   └── settings.js
-│   └── assets/
-│       └── logo.svg
+│   ├── assets/logo.svg
+│   ├── css/{input.css, style.css}
+│   ├── js/{api,app,auth,dashboard,transactions,budgets,analytics,import-export,settings}.js
+│   └── {index,register,dashboard,transactions,budgets,analytics,import-export,settings}.html
+├── scripts/
+│   └── init-db.js
 ├── src/
 │   ├── config/env.js
-│   ├── database/{db.js, schema.sql, seed.js}
-│   ├── middleware/{auth.js, csrf.js, errorHandler.js, logger.js, rateLimiter.js}
-│   ├── routes/
 │   ├── controllers/
-│   ├── services/{authService.js, csvService.js, financeService.js, sessionStore.js}
-│   ├── utils/{dates.js, errors.js, money.js}
+│   ├── database/{db.js, schema.sql, seed.js}
+│   ├── middleware/
+│   ├── routes/
+│   ├── services/
+│   ├── utils/
 │   └── app.js
-├── scripts/init-db.js
-├── tests/oxygen.test.js
+├── tests/
+│   └── oxygen.test.js
 ├── .env.example
 ├── .gitignore
+├── .vercelignore
 ├── package.json
-├── render.yaml
+├── package-lock.json
+├── README.md
 ├── server.js
-└── README.md
+├── tailwind.config.js
+└── vercel.json
 ```
 
 ---
 
-## Prerequisites
-
-- **Node.js** `>= 20.0.0` (tested on Node `v24.14.0`)
-- **npm** `>= 10.0.0`
-
----
-
-## Local Installation & Setup
+## Local Setup
 
 ```bash
-# 1. Install dependencies
 npm install
-
-# 2. Copy environment template
-cp .env.example .env
-# (On Windows PowerShell: Copy-Item .env.example .env)
-
-# 3. Compile Tailwind CSS (if modifying public/css/input.css or HTML classes)
+cp .env.example .env      # PowerShell: Copy-Item .env.example .env
 npm run build:css
-
-# 4. Initialize and verify SQLite database
 npm run db:init
-
-# 5. Start the server
 npm start
-# Or for development with auto-reload:
-npm run dev
 ```
 
-Open **http://localhost:3000** in your browser.
+Open **http://localhost:3000** (`npm run dev` enables watch mode).
 
----
-
-## Environment Variables
-
-| Variable | Description | Default / Production Value |
-|---|---|---|
-| `NODE_ENV` | Environment mode | `development` / `production` |
-| `PORT` | HTTP server port | `3000` / `10000` on Render |
-| `DATABASE_PATH` | SQLite database file path | `./data/oxygen.db` / `/var/data/oxygen.db` on Render |
-| `SESSION_SECRET` | Secret for signing session cookies (**required >=16 chars in production**) | Generate via `node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"` |
-| `APP_URL` | Public URL of deployed app | `https://your-render-app.onrender.com` |
-| `BCRYPT_ROUNDS` | Password hashing cost factor | `10` (dev) / `12` (prod) |
-| `SESSION_MAX_AGE_DAYS` | Session cookie lifetime in days | `7` |
-
----
-
-## Running Tests
+### Running Tests
 
 ```bash
 npm test
 ```
 
-The test suite uses Node's built-in test runner (`node --test`) with an isolated temporary SQLite database and tests:
-- Minor-unit currency math & CSV formula-injection escaping
-- Health endpoint & auth page redirects
-- Registration, login, logout, duplicate email rejection, CSRF blocking
-- Transaction CRUD, search/filter/sort, category safety rules
-- Budget CRUD & status thresholds (`warning`, `exceeded`)
-- Dashboard summaries, charts, and Analytics aggregations
-- CSV import (valid, duplicates, invalid rows, `DD/MM/YYYY`, binary/empty/non-CSV rejection, error report download)
-- CSV export (escaping & filtering)
-- Multi-user data isolation
+---
+
+## Environment Variables
+
+| Variable | Description | Default / Vercel Value |
+|---|---|---|
+| `NODE_ENV` | Environment mode | `development` / `production` |
+| `PORT` | Local HTTP server port | `3000` |
+| `DATABASE_PATH` | SQLite file path | `./data/oxygen.db` locally / `/tmp/oxygen.db` on Vercel |
+| `SESSION_SECRET` | Cookie signing secret (**required, ≥16 chars in production**) | Generate via `node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"` |
+| `APP_URL` | Public app URL | Auto-derived from `VERCEL_URL` on Vercel |
+| `BCRYPT_ROUNDS` | Password hashing cost factor | `10` (recommended on Vercel for faster cold starts) |
+| `SESSION_MAX_AGE_DAYS` | Session lifetime in days | `7` |
+
+---
+
+## Deploy on Vercel
+
+1. Push this repository to GitHub (`.env` and `data/` are excluded via `.gitignore`).
+2. Import the repository at [vercel.com/new](https://vercel.com/new).
+3. Add **Environment Variables**:
+   - `NODE_ENV` = `production`
+   - `SESSION_SECRET` = strong 32+ character random string
+   - `BCRYPT_ROUNDS` = `10` *(optional)*
+4. Click **Deploy**.
+   - Vercel automatically runs `npm run build:css`, bundles `schema.sql`, `public/**`, `chart.js`, `lucide`, and `pdfjs-dist`, and routes all requests through `api/index.js`.
+5. Verify `https://<your-project>.vercel.app/health` returns `{"status":"ok","database":"connected","platform":"vercel","storage":"ephemeral-tmp",...}`.
+
+> **Important Note on SQLite Persistence:** Vercel Serverless Functions use a read-only bundle and an **ephemeral `/tmp` directory**. `/tmp/oxygen.db` works automatically for demos, testing, and short-lived sessions, **but data in `/tmp` is NOT permanent** across cold starts, redeploys, or multiple concurrent instances. For permanent cloud persistence on Vercel, connect a hosted database (e.g., Turso/libSQL or Neon/Postgres). Also note Vercel enforces a **4.5 MB** request body cap, so uploads on Vercel are automatically limited to **4 MB** (`10 MB` locally).
+
+---
+
+## GitHub Push Commands
+
+```bash
+git init
+git add .
+git commit -m "Initial commit: OXYGEN Vercel-ready expense tracker"
+git branch -M main
+git remote add origin https://github.com/<your-username>/<your-repo>.git
+git push -u origin main
+```
 
 ---
 
@@ -185,72 +164,28 @@ The test suite uses Node's built-in test runner (`node --test`) with an isolated
 - **Budgets**: `GET /api/budgets`, `POST /api/budgets`, `PUT /api/budgets/:id`, `DELETE /api/budgets/:id`
 - **Dashboard**: `GET /api/dashboard/summary`, `GET /api/dashboard/charts`, `GET /api/dashboard/notifications`
 - **Analytics**: `GET /api/analytics/monthly`, `GET /api/analytics/categories`, `GET /api/analytics/export`
-- **CSV Import**: `POST /api/import/csv/preview`, `POST /api/import/csv/confirm`, `GET /api/import/csv/template`, `GET /api/import/history`, `GET /api/import/:id/errors`
-- **CSV Export**: `GET /api/export/csv`
+- **Import**: `POST /api/import/statement/preview`, `POST /api/import/statement/confirm` *(aliases: `/api/import/csv/preview`, `/api/import/csv/confirm`)*, `GET /api/import/csv/template`, `GET /api/import/history`, `GET /api/import/:id/errors`
+- **Export**: `GET /api/export/csv`
 - **Settings**: `GET /api/settings`, `PUT /api/settings`, `DELETE /api/settings/account`
 
 All state-changing requests (`POST`, `PUT`, `DELETE`) require the `X-CSRF-Token` header returned by `/api/auth/csrf` or `/api/auth/me`.
 
 ---
 
-## GitHub Push Commands
-
-```bash
-git init
-git add .
-git commit -m "Initial commit: OXYGEN full-stack expense tracker"
-git branch -M main
-git remote add origin https://github.com/<your-username>/<your-repo>.git
-git push -u origin main
-```
-
----
-
-## Render Deployment (with Persistent Disk)
-
-> **Important:** Render Persistent Disks require a **paid instance plan** (e.g., `starter`). Do **not** deploy SQLite on Render's Free plan because the container filesystem is ephemeral and resets on every deploy/restart.
-
-1. Push this repository to GitHub (confirm `.env` and `data/` are ignored by `.gitignore`).
-2. In the [Render Dashboard](https://dashboard.render.com/), choose **New → Blueprint** and connect your GitHub repository.
-3. Render automatically reads `render.yaml`:
-   - **Service Type**: Web Service (`node`)
-   - **Plan**: `starter` (supports Persistent Disk)
-   - **Build Command**: `npm install`
-   - **Start Command**: `npm start`
-   - **Health Check Path**: `/health`
-   - **Persistent Disk**: `oxygen-data` mounted at `/var/data` (1 GB)
-4. Set `APP_URL` to your assigned Render URL (e.g. `https://oxygen-expense-tracker.onrender.com`). `SESSION_SECRET` is automatically generated by Render.
-5. Deploy and verify `https://<your-app>.onrender.com/health` returns `{"status":"ok","database":"connected",...}`.
-
----
-
-## Backup & Recovery
-
-Because SQLite runs in WAL mode at `/var/data/oxygen.db`, use SQLite's online backup command from the Render Shell so backups are consistent:
-
-```bash
-# Create a safe online backup
-node -e "const DB=require('better-sqlite3'); const db=new DB('/var/data/oxygen.db'); db.backup('/var/data/oxygen-backup.db').then(()=>console.log('Backup complete'));"
-```
-
-Users can also export their transaction history anytime from **Import / Export → Export All Transactions**.
-
----
-
 ## Security Notes
 
-- Passwords hashed with `bcrypt` (cost 12 in production).
-- Zero SQL interpolation for user values (100% parameterized queries).
-- Session cookies use `httpOnly: true`, `sameSite: 'lax'`, and `secure: true` in production (`trust proxy` enabled for Render HTTPS termination).
+- Passwords hashed with `bcrypt`.
+- 100% parameterized SQLite queries.
+- Session cookies use `httpOnly: true`, `sameSite: 'lax'`, and `secure: true` in production (`trust proxy` enabled for Vercel HTTPS).
 - Helmet CSP restricts scripts strictly to `'self'` with zero inline scripts.
-- Uploaded CSV files are checked by extension, size (≤ 5 MB), byte inspection (rejecting binary/NUL bytes), and row count (≤ 10,000 rows).
-- CSV exports neutralize formula injection prefixes (`=`, `+`, `-`, `@`, `\t`, `\r`).
+- Uploaded files are checked by extension, size limit, magic bytes/content inspection, and row cap (`10,000` rows).
+- CSV exports neutralize spreadsheet formula injection (`=`, `+`, `-`, `@`, `\t`, `\r`).
 
 ---
 
 ## Troubleshooting
 
-- **`SESSION_SECRET environment variable must be set...`**: Ensure `SESSION_SECRET` is defined and ≥ 16 characters when `NODE_ENV=production`.
-- **Charts or icons not loading**: Confirm `npm install` completed cleanly so `node_modules/chart.js` and `node_modules/lucide` exist.
-- **Database locked errors**: OXYGEN enables `WAL` mode and `busy_timeout = 5000`; ensure only one Node.js worker process accesses the SQLite file.
-- **Cookie login loops in local HTTP**: Verify `NODE_ENV=development` locally so cookies aren't marked `Secure` over plain HTTP.
+- **`SESSION_SECRET environment variable must be set...`**: Add `SESSION_SECRET` (≥ 16 chars) under Vercel **Project Settings → Environment Variables**.
+- **Upload rejected with size error on Vercel**: Vercel enforces a 4.5 MB serverless request body cap; OXYGEN caps uploads at 4 MB on Vercel. Export smaller date ranges or CSV/Excel instead of large multi-year PDFs.
+- **Data resets after inactivity on Vercel**: Expected behavior of SQLite on Vercel's ephemeral `/tmp` filesystem; use a hosted database (Turso/Neon) for permanent persistence.
+- **Cookie login loops locally over HTTP**: Confirm `NODE_ENV=development` locally so session cookies are not marked `Secure`.

@@ -2,24 +2,68 @@ const crypto = require('crypto');
 const { getDb } = require('../database/db');
 const csvService = require('../services/csvService');
 const statementParser = require('../services/statementParser');
-const { isValidISODate, isValidDateFormat } = require('../utils/dates');
+const { isValidISODate, isValidDateFormat, getMonthBounds, formatISODate } = require('../utils/dates');
 const { AppError } = require('../utils/errors');
 
-// Short-lived server-side preview store scoped by userId (TTL: 20 minutes, max 50 cached files)
 const PREVIEW_TTL_MS = 20 * 60 * 1000;
-const previewCache = new Map();
 
-function prunePreviews() {
+function prunePreviews(db) {
+  db.prepare('DELETE FROM import_previews WHERE expires_at <= ?').run(Date.now());
+}
+
+function savePreview(db, entry) {
   const now = Date.now();
-  for (const [id, entry] of previewCache.entries()) {
-    if (now - entry.createdAt > PREVIEW_TTL_MS) {
-      previewCache.delete(id);
-    }
-  }
-  while (previewCache.size > 50) {
-    const oldestKey = previewCache.keys().next().value;
-    previewCache.delete(oldestKey);
-  }
+  db.prepare(`
+    INSERT INTO import_previews
+      (id, user_id, filename, size_bytes, source_format, detected_app, parser_note,
+       skipped_failed_count, headers_json, raw_rows_json, detected_mapping_json,
+       expires_at, created_at)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `).run(
+    entry.id,
+    entry.userId,
+    entry.filename,
+    entry.sizeBytes,
+    entry.sourceFormat,
+    entry.detectedApp,
+    entry.parserNote || '',
+    entry.skippedFailedCount || 0,
+    JSON.stringify(entry.headers),
+    JSON.stringify(entry.rawRows),
+    JSON.stringify(entry.detectedMapping),
+    now + PREVIEW_TTL_MS,
+    now
+  );
+}
+
+function loadPreview(db, previewId, userId) {
+  const row = db
+    .prepare('SELECT * FROM import_previews WHERE id = ? AND user_id = ? AND expires_at > ?')
+    .get(previewId, userId, Date.now());
+  if (!row) return null;
+
+  db.prepare('UPDATE import_previews SET expires_at = ? WHERE id = ?').run(
+    Date.now() + PREVIEW_TTL_MS,
+    previewId
+  );
+
+  return {
+    id: row.id,
+    userId: row.user_id,
+    filename: row.filename,
+    sizeBytes: row.size_bytes,
+    sourceFormat: row.source_format,
+    detectedApp: row.detected_app,
+    parserNote: row.parser_note,
+    skippedFailedCount: row.skipped_failed_count,
+    headers: JSON.parse(row.headers_json),
+    rawRows: JSON.parse(row.raw_rows_json),
+    detectedMapping: JSON.parse(row.detected_mapping_json)
+  };
+}
+
+function deletePreview(db, previewId, userId) {
+  db.prepare('DELETE FROM import_previews WHERE id = ? AND user_id = ?').run(previewId, userId);
 }
 
 function parseMappingInput(rawMapping, fallbackMapping) {
@@ -48,7 +92,8 @@ function parseMappingInput(rawMapping, fallbackMapping) {
 
 async function previewCsv(req, res, next) {
   try {
-    prunePreviews();
+    const db = getDb();
+    prunePreviews(db);
 
     const dateFormatRaw = String(req.body.dateFormat || 'AUTO').trim();
     const dateFormat = isValidDateFormat(dateFormatRaw) ? dateFormatRaw : 'AUTO';
@@ -58,12 +103,12 @@ async function previewCsv(req, res, next) {
     let previewId;
 
     if (req.file) {
-      // Step 1A: Universal file upload (PDF, Excel, CSV, TSV, TXT)
       const parsed = await statementParser.parseUploadedStatement(req.file, { pdfPassword });
       const detectedMapping = csvService.detectColumnMapping(parsed.headers);
 
       previewId = crypto.randomBytes(16).toString('hex');
       entry = {
+        id: previewId,
         userId: req.user.id,
         filename: req.file.originalname,
         sizeBytes: req.file.size,
@@ -73,18 +118,17 @@ async function previewCsv(req, res, next) {
         skippedFailedCount: parsed.skippedCount || 0,
         headers: parsed.headers,
         rawRows: parsed.rows,
-        detectedMapping,
-        createdAt: Date.now()
+        detectedMapping
       };
-      previewCache.set(previewId, entry);
+      savePreview(db, entry);
     } else if (req.body.rawText && String(req.body.rawText).trim()) {
-      // Step 1B: Raw pasted UPI / SMS / Bank statement text
       const rawText = String(req.body.rawText);
       const parsed = statementParser.parsePastedStatementText(rawText);
       const detectedMapping = csvService.detectColumnMapping(parsed.headers);
 
       previewId = crypto.randomBytes(16).toString('hex');
       entry = {
+        id: previewId,
         userId: req.user.id,
         filename: `pasted-${parsed.detectedApp.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.txt`,
         sizeBytes: Buffer.byteLength(rawText, 'utf8'),
@@ -94,25 +138,25 @@ async function previewCsv(req, res, next) {
         skippedFailedCount: parsed.skippedCount || 0,
         headers: parsed.headers,
         rawRows: parsed.rows,
-        detectedMapping,
-        createdAt: Date.now()
+        detectedMapping
       };
-      previewCache.set(previewId, entry);
+      savePreview(db, entry);
     } else if (req.body.previewId) {
-      // Step 2: Re-preview with updated manual column mapping or date format
       previewId = String(req.body.previewId);
-      entry = previewCache.get(previewId);
-      if (!entry || entry.userId !== req.user.id) {
+      entry = loadPreview(db, previewId, req.user.id);
+      if (!entry) {
         throw new AppError('Preview session expired. Please upload the statement again.', 404, 'PREVIEW_EXPIRED');
       }
-      entry.createdAt = Date.now();
     } else {
-      throw new AppError('Please upload a statement file (PDF, Excel, CSV, TSV, TXT) or paste statement text.', 400, 'CSV_MISSING');
+      throw new AppError(
+        'Please upload a statement file (PDF, Excel, CSV, TSV, TXT) or paste statement text.',
+        400,
+        'CSV_MISSING'
+      );
     }
 
     const mapping = parseMappingInput(req.body.mapping, entry.detectedMapping);
 
-    // For PDF/text/UPI statements parsed into ISO dates, prefer AUTO when re-validating
     const effectiveDateFormat =
       dateFormatRaw === 'AUTO' || !req.body.dateFormat
         ? (entry.sourceFormat === 'pdf' || entry.sourceFormat === 'text' ? 'AUTO' : dateFormat)
@@ -132,7 +176,6 @@ async function previewCsv(req, res, next) {
       mappingError = err.message;
     }
 
-    // Raw preview sample (first 8 rows)
     const rawPreview = entry.rawRows.slice(0, 8);
 
     return res.json({
@@ -170,19 +213,20 @@ async function previewCsv(req, res, next) {
 
 function confirmCsv(req, res, next) {
   try {
-    prunePreviews();
+    const db = getDb();
+    prunePreviews(db);
 
     const previewId = String(req.body.previewId || '').trim();
     if (!previewId) {
-      throw new AppError('Missing preview session ID. Please upload your CSV file again.', 400, 'PREVIEW_MISSING');
+      throw new AppError('Missing preview session ID. Please upload your statement file again.', 400, 'PREVIEW_MISSING');
     }
 
-    const entry = previewCache.get(previewId);
-    if (!entry || entry.userId !== req.user.id) {
-      throw new AppError('CSV preview session expired. Please upload the file again.', 404, 'PREVIEW_EXPIRED');
+    const entry = loadPreview(db, previewId, req.user.id);
+    if (!entry) {
+      throw new AppError('Preview session expired. Please upload the statement again.', 404, 'PREVIEW_EXPIRED');
     }
 
-    const dateFormatRaw = String(req.body.dateFormat || req.user.date_format || 'YYYY-MM-DD').trim();
+    const dateFormatRaw = String(req.body.dateFormat || 'AUTO').trim();
     if (!isValidDateFormat(dateFormatRaw)) {
       throw new AppError('Invalid date format specified.', 400, 'VALIDATION_ERROR');
     }
@@ -208,8 +252,7 @@ function confirmCsv(req, res, next) {
       skipDuplicates
     });
 
-    // Invalidate preview after successful import
-    previewCache.delete(previewId);
+    deletePreview(db, previewId, req.user.id);
 
     return res.status(201).json({
       success: true,
@@ -271,7 +314,9 @@ function downloadErrorReport(req, res, next) {
     }
 
     const csv = csvService.buildErrorReportCsv(invalidRows);
-    const safeName = row.filename.replace(/[^a-zA-Z0-9._-]/g, '_').replace(/\.csv$/i, '');
+    const safeName = row.filename
+      .replace(/[^a-zA-Z0-9._-]/g, '_')
+      .replace(/\.(csv|pdf|xlsx|xls|ods|tsv|txt)$/i, '');
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
     res.setHeader(
       'Content-Disposition',
@@ -308,10 +353,9 @@ function exportTransactionsCsv(req, res, next) {
       const month = Number.parseInt(req.query.month, 10);
       const year = Number.parseInt(req.query.year, 10);
       if (month >= 1 && month <= 12 && year >= 2000 && year <= 2100) {
-        const start = `${year}-${String(month).padStart(2, '0')}-01`;
-        const end = new Date(year, month, 0).toISOString().slice(0, 10);
+        const bounds = getMonthBounds(year, month);
         where.push('t.transaction_date BETWEEN ? AND ?');
-        params.push(start, end);
+        params.push(bounds.startDate, bounds.endDate);
       }
     } else {
       if (req.query.start_date) {
@@ -344,7 +388,7 @@ function exportTransactionsCsv(req, res, next) {
       .all(...params);
 
     const csv = csvService.buildTransactionsCsv(rows);
-    const stamp = new Date().toISOString().slice(0, 10);
+    const stamp = formatISODate(new Date());
     res.setHeader('Content-Type', 'text/csv; charset=utf-8');
     res.setHeader('Content-Disposition', `attachment; filename="oxygen-transactions-${stamp}.csv"`);
     return res.send(csv);

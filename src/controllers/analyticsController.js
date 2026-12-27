@@ -1,7 +1,7 @@
 const financeService = require('../services/financeService');
 const { buildCsvString } = require('../services/csvService');
 const { minorToDecimalString } = require('../utils/money');
-const { isValidISODate } = require('../utils/dates');
+const { isValidISODate, getMonthBounds } = require('../utils/dates');
 const { AppError } = require('../utils/errors');
 
 function parseAnalyticsFilters(query) {
@@ -61,12 +61,11 @@ function getMonthly(req, res, next) {
 function getCategories(req, res, next) {
   try {
     const filters = parseAnalyticsFilters(req.query);
-    const startDate = filters.startDate || (filters.month
-      ? `${filters.year}-${String(filters.month).padStart(2, '0')}-01`
-      : `${filters.year}-01-01`);
-    const endDate = filters.endDate || (filters.month
-      ? new Date(filters.year, filters.month, 0).toISOString().slice(0, 10)
-      : `${filters.year}-12-31`);
+    const bounds = filters.month
+      ? getMonthBounds(filters.year, filters.month)
+      : { startDate: `${filters.year}-01-01`, endDate: `${filters.year}-12-31` };
+    const startDate = filters.startDate || bounds.startDate;
+    const endDate = filters.endDate || bounds.endDate;
 
     const data = financeService.getCategoryAnalytics(req.user.id, {
       startDate,

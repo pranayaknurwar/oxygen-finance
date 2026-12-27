@@ -20,9 +20,6 @@ const DEFAULT_INCOME_CATEGORIES = [
   { name: 'Other', icon: 'coins' }
 ];
 
-/**
- * Seed default income and expense categories for a newly registered user.
- */
 function seedDefaultCategories(db, userId) {
   const insertStmt = db.prepare(`
     INSERT OR IGNORE INTO categories (user_id, name, type, icon)

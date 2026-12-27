@@ -3,7 +3,6 @@ const config = require('../config/env');
 const { getDb } = require('../database/db');
 const { getUserById } = require('../services/authService');
 const { isValidCurrency, SUPPORTED_CURRENCIES } = require('../utils/money');
-const { isValidDateFormat, SUPPORTED_DATE_FORMATS } = require('../utils/dates');
 const { AppError } = require('../utils/errors');
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
@@ -49,7 +48,6 @@ async function updateSettings(req, res, next) {
         if (!EMAIL_REGEX.test(email) || email.length > 150) {
           throw new AppError('Please enter a valid email address.', 400, 'VALIDATION_ERROR');
         }
-        // Verification safeguard: require current password to change email
         const currentPassword = String(req.body.current_password || '');
         if (!currentPassword) {
           throw new AppError('Current password is required to change your email address.', 400, 'PASSWORD_REQUIRED');
@@ -159,7 +157,12 @@ async function deleteAccount(req, res, next) {
     db.prepare('DELETE FROM users WHERE id = ?').run(userId);
 
     req.session.destroy(() => {
-      res.clearCookie('oxygen.sid', { httpOnly: true, sameSite: 'lax', path: '/' });
+      res.clearCookie('oxygen.sid', {
+        httpOnly: true,
+        sameSite: 'lax',
+        secure: config.IS_PRODUCTION,
+        path: '/'
+      });
       return res.json({
         success: true,
         message: 'Your account and all associated financial records have been permanently deleted.'

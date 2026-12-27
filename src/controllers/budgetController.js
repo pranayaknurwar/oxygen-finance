@@ -124,7 +124,6 @@ function createBudget(req, res, next) {
       }
     }
 
-    // Check duplicates cleanly
     const existing = categoryId === null
       ? db
           .prepare('SELECT id FROM budgets WHERE user_id = ? AND category_id IS NULL AND month = ? AND year = ?')

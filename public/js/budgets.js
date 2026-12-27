@@ -1,4 +1,3 @@
-/* OXYGEN Budget Management Controller */
 (function () {
   'use strict';
 

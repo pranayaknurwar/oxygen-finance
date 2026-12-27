@@ -4,7 +4,6 @@ const config = require('./src/config/env');
 const { initDatabase, closeDb } = require('./src/database/db');
 const { createApp } = require('./src/app');
 
-// Initialize database before accepting HTTP traffic
 try {
   initDatabase();
 } catch (err) {

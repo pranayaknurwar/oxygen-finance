@@ -1,4 +1,3 @@
-/* OXYGEN Shared UI Shell, Theme, Formatting, Modals, Toasts & Notifications */
 (function (window) {
   'use strict';
 
@@ -48,9 +47,7 @@
     try {
       localStorage.setItem('oxygen_theme', mode);
     } catch (_) {
-      // ignore storage failure
     }
-    // Update toggle icons if mounted
     document.querySelectorAll('[data-theme-icon]').forEach((el) => {
       el.setAttribute('data-lucide', mode === 'dark' ? 'sun' : 'moon');
     });
@@ -322,7 +319,6 @@
       `;
     }
 
-    // Wire sidebar toggle
     const sidebar = document.getElementById('oxy-sidebar');
     const overlay = document.getElementById('oxy-mobile-overlay');
     const openBtn = document.getElementById('oxy-sidebar-open');
@@ -341,7 +337,6 @@
     closeBtn?.addEventListener('click', closeSidebar);
     overlay?.addEventListener('click', closeSidebar);
 
-    // Wire theme toggle
     document.getElementById('oxy-theme-toggle')?.addEventListener('click', async () => {
       const next = document.documentElement.classList.contains('dark') ? 'light' : 'dark';
       applyTheme(next);
@@ -349,11 +344,9 @@
         await window.OxygenAPI.put('/api/settings', { theme: next });
         if (state.user) state.user.theme = next;
       } catch (_) {
-        // non-fatal
       }
     });
 
-    // Wire logout
     document.getElementById('oxy-logout-btn')?.addEventListener('click', async () => {
       try {
         await window.OxygenAPI.post('/api/auth/logout');
@@ -363,7 +356,6 @@
       }
     });
 
-    // Wire notifications dropdown
     const notifBtn = document.getElementById('oxy-notif-btn');
     const notifPanel = document.getElementById('oxy-notif-panel');
     notifBtn?.addEventListener('click', (e) => {

@@ -1,4 +1,3 @@
-/* OXYGEN Dashboard Controller */
 (function () {
   'use strict';
 
@@ -229,7 +228,6 @@
       }
     };
 
-    // 1. Income vs Expense Bar Chart
     const ieCanvas = document.getElementById('chart-income-expense');
     if (ieCanvas) {
       const inc = (data.totals.income || 0) / 100;
@@ -268,7 +266,6 @@
       });
     }
 
-    // 2. Expense Trend Line Chart
     const trendCanvas = document.getElementById('chart-expense-trend');
     if (trendCanvas) {
       const trend = data.trend || [];
@@ -325,7 +322,6 @@
       });
     }
 
-    // 3. Category Breakdown Doughnut
     const catCanvas = document.getElementById('chart-category-breakdown');
     const emptyEl = document.getElementById('chart-category-empty');
     if (catCanvas) {
@@ -427,7 +423,6 @@
       welcomeEl.textContent = `${greet}, ${user.name.split(' ')[0]}`;
     }
 
-    // Period filter buttons
     const periodBtns = document.querySelectorAll('[data-period]');
     const customBar = document.getElementById('custom-range-bar');
 
@@ -447,8 +442,7 @@
           if (!endEl.value) endEl.value = app.todayISO();
           if (!startEl.value) {
             const d = new Date();
-            d.setDate(1);
-            startEl.value = d.toISOString().slice(0, 10);
+            startEl.value = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`;
           }
         } else {
           customBar?.classList.add('hidden');
@@ -469,7 +463,6 @@
       loadDashboard();
     });
 
-    // Quick add modal
     document.getElementById('btn-quick-add')?.addEventListener('click', openQuickAddModal);
     document.querySelectorAll('[data-close-quick]').forEach((el) => {
       el.addEventListener('click', closeQuickAddModal);
@@ -505,7 +498,6 @@
       }
     });
 
-    // Re-render charts on theme toggle
     document.addEventListener('oxygen:themechange', () => {
       if (lastChartData) renderCharts(lastChartData);
     });

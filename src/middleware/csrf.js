@@ -11,17 +11,11 @@ function ensureCsrfToken(req) {
   return req.session.csrfToken;
 }
 
-/**
- * Synchronizer-token CSRF protection for state-changing API routes.
- * Clients receive the token via GET /api/auth/csrf or GET /api/auth/me and pass it in X-CSRF-Token.
- */
 function csrfProtection(req, _res, next) {
   if (SAFE_METHODS.has(req.method)) {
     return next();
   }
 
-  // Only enforce token match when session already holds a token
-  // or when the request is authenticated via session cookie.
   const sessionToken = req.session && req.session.csrfToken;
   if (!req.user && !sessionToken) {
     return next();

@@ -6,11 +6,10 @@ const { parseAmountToMinor, minorToDecimalString } = require('../utils/money');
 const { parseFlexibleDate } = require('../utils/dates');
 const { AppError } = require('../utils/errors');
 
-const MAX_FILE_BYTES = Math.max(config.CSV_MAX_BYTES, 10 * 1024 * 1024); // 10 MB for PDFs/Excel
+const MAX_FILE_BYTES = config.MAX_UPLOAD_BYTES;
 
 const ALLOWED_EXTENSIONS = ['.csv', '.tsv', '.txt', '.xlsx', '.xls', '.ods', '.pdf'];
 
-// Smart merchant / narration -> default OXYGEN category mapping
 const EXPENSE_CATEGORY_RULES = [
   {
     category: 'Food & Dining',
@@ -129,7 +128,6 @@ function guessCategory(title, description, type) {
 
 function cleanText(val, maxLen = 240) {
   const s = String(val || '')
-    // eslint-disable-next-line no-control-regex
     .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '')
     .replace(/\s+/g, ' ')
     .trim();
@@ -142,15 +140,12 @@ function isFailedStatusText(text) {
   );
 }
 
-/**
- * Detect file format from extension and magic bytes.
- */
 function detectFileType(file) {
   if (!file || !file.buffer || file.buffer.length === 0) {
     throw new AppError('Please upload a valid non-empty statement file.', 400, 'FILE_EMPTY');
   }
   if (file.size > MAX_FILE_BYTES || file.buffer.length > MAX_FILE_BYTES) {
-    throw new AppError('File exceeds the maximum allowed size of 10 MB.', 400, 'FILE_TOO_LARGE');
+    throw new AppError(`File exceeds the maximum allowed size of ${config.MAX_UPLOAD_MB} MB.`, 400, 'FILE_TOO_LARGE');
   }
 
   const name = String(file.originalname || '').toLowerCase();
@@ -184,7 +179,6 @@ function detectFileType(file) {
     );
   }
 
-  // Verify text file does not contain NUL bytes
   const sampleLen = Math.min(file.buffer.length, 8192);
   for (let i = 0; i < sampleLen; i++) {
     if (file.buffer[i] === 0x00) {
@@ -195,9 +189,6 @@ function detectFileType(file) {
   return ext === '.tsv' ? 'tsv' : ext === '.txt' ? 'txt' : 'csv';
 }
 
-/**
- * Detect likely delimiter for CSV/TSV/TXT lines.
- */
 function detectDelimiter(text, preferred = ',') {
   const sampleLines = text.split(/\r?\n/).filter((l) => l.trim().length > 0).slice(0, 25);
   const candidates = preferred === '\t' ? ['\t', ',', ';', '|'] : [',', '\t', ';', '|'];
@@ -229,9 +220,6 @@ function detectDelimiter(text, preferred = ',') {
   return bestDelim;
 }
 
-/**
- * RFC-4180 delimited parser supporting custom delimiter (, \t ; |).
- */
 function parseDelimitedText(text, delimiter = ',') {
   const rows = [];
   let row = [];
@@ -284,9 +272,6 @@ function parseDelimitedText(text, delimiter = ',') {
   return rows.filter((r) => r.some((cell) => String(cell ?? '').trim() !== ''));
 }
 
-/**
- * Find the real header row in bank/UPI spreadsheets (skipping metadata banners above the table).
- */
 function findTableHeaderRowIndex(matrix) {
   const scanLimit = Math.min(matrix.length, 35);
   let bestIdx = 0;
@@ -303,7 +288,6 @@ function findTableHeaderRowIndex(matrix) {
     if (/\b(narration|particulars|description|details|title|merchant|remarks|paid to|payee)\b/.test(joined)) score += 4;
     if (/\b(amount|debit|credit|withdrawal|deposit|dr|cr|amt)\b/.test(joined)) score += 4;
     if (/\b(balance|closing balance|running balance|category|type|ref|utr|mode)\b/.test(joined)) score += 2;
-    // Penalize rows that look like data (contain actual currency numbers or dates)
     if (nonEmpty.some((c) => /^\d{2,4}[-/]\d{1,2}[-/]\d{2,4}$/.test(c))) score -= 5;
     if (nonEmpty.some((c) => /^[₹$€£]?\s*\d{1,3}(,\d{2,3})*(\.\d{1,2})$/.test(c))) score -= 3;
 
@@ -316,9 +300,6 @@ function findTableHeaderRowIndex(matrix) {
   return bestIdx;
 }
 
-/**
- * Parse an Excel (.xlsx / .xls / .ods) buffer into table headers + data rows.
- */
 function parseExcelBuffer(buffer) {
   let workbook;
   try {
@@ -352,7 +333,6 @@ function parseExcelBuffer(buffer) {
     headers.map((_, idx) => String(r[idx] ?? '').trim())
   ).filter((r) => r.some((c) => c !== ''));
 
-  // Detect bank/app name from preamble rows
   const preambleText = matrix.slice(0, headerIdx).map((r) => r.join(' ')).join(' ');
   const detectedApp = detectStatementSource(preambleText);
 
@@ -374,9 +354,6 @@ function parseExcelBuffer(buffer) {
   };
 }
 
-/**
- * Extract structured text lines from a PDF buffer using pdfjs-dist (supports password-protected PDFs!).
- */
 async function extractPdfLines(buffer, password = '') {
   const pdfjsPath = path.join(
     path.dirname(require.resolve('pdfjs-dist/package.json')),
@@ -420,7 +397,6 @@ async function extractPdfLines(buffer, password = '') {
     const page = await doc.getPage(pageNum);
     const content = await page.getTextContent();
 
-    // Group items by Y coordinate (tolerance 3pt) to reconstruct visual rows
     const rowBuckets = [];
     for (const item of content.items) {
       const str = String(item.str || '').trim();
@@ -436,7 +412,6 @@ async function extractPdfLines(buffer, password = '') {
       bucket.items.push({ x, w: item.width || 0, str });
     }
 
-    // Sort top-to-bottom (higher Y first in PDF coordinates)
     rowBuckets.sort((a, b) => b.y - a.y);
 
     for (const bucket of rowBuckets) {
@@ -450,7 +425,6 @@ async function extractPdfLines(buffer, password = '') {
         if (prevEnd !== null) {
           const gap = it.x - prevEnd;
           if (gap > 16) {
-            // Column break
             if (currentCol.trim()) columns.push(currentCol.trim());
             currentCol = it.str;
             lineText += '  ' + it.str;
@@ -477,7 +451,6 @@ async function extractPdfLines(buffer, password = '') {
   try {
     await doc.destroy();
   } catch (_) {
-    // ignore cleanup errors
   }
 
   return { numPages: doc.numPages, lines: allLines };
@@ -525,9 +498,6 @@ function extractLeadingDate(lineText, fallbackYear) {
   return null;
 }
 
-/**
- * Find monetary tokens inside text (e.g. "₹1,250.50", "- Rs.450", "1,25,000.00 Cr", "500.00 DR").
- */
 function extractAmountsFromText(text) {
   const results = [];
   const regex = /([+-]?)\s*(?:₹|Rs\.?|INR|USD|\$|€|£)?\s*(\d{1,3}(?:,\d{2,3})+(?:\.\d{1,2})?|\d+\.\d{1,2}|\d+)(?:\s*(DR|CR|DEBIT|CREDIT)\.?)?/gi;
@@ -543,14 +513,12 @@ function extractAmountsFromText(text) {
     const hasComma = numStr.includes(',');
     const hasDrCr = Boolean(suffix);
 
-    // Ignore bare years (2020-2035), times, phone numbers, and UTR/ref numbers (long integers without decimals/currency)
     if (!hasCurrency && !hasDecimal && !hasComma && !hasDrCr) {
       continue;
     }
     const digitsOnly = numStr.replace(/[,.]/g, '');
     if (digitsOnly.length > 11 && !hasCurrency) continue;
 
-    // Avoid matching reference fragments like "T261220123456" or timestamps "09:42"
     const beforeChar = match.index > 0 ? text[match.index - 1] : ' ';
     if (/[A-Za-z0-9:]/.test(beforeChar) && !hasCurrency && !sign) continue;
     const afterChar = match.index + full.length < text.length ? text[match.index + full.length] : ' ';
@@ -584,9 +552,7 @@ function inferDirection(blockText, chosenAmount) {
     }
   }
 
-  // Explicit UPI / bank keywords
   if (/\b(received from|money received|credited|credit|cashback|refund|salary|deposit|received)\b/.test(lower)) {
-    // Guard against "Credit card bill paid" being misclassified as income
     if (/\b(paid to credit card|credit card bill|credit card payment|debited)\b/.test(lower)) {
       return 'expense';
     }
@@ -600,7 +566,6 @@ function inferDirection(blockText, chosenAmount) {
 
 function cleanTransactionTitle(rawBlock, chosenAmountRaw) {
   let s = rawBlock;
-  // Remove UTR / Transaction ID noise from the display title
   s = s.replace(/\b(transaction id|upi transaction id|upi ref(?:\s*no\.?)?|utr(?:\s*no\.?)?|ref(?:\s*no\.?)?|order id)\s*[:#-]?\s*[A-Za-z0-9@._-]+/gi, '');
   s = s.replace(/\b\d{1,2}:\d{2}(?::\d{2})?\s*(?:am|pm)?\b/gi, '');
   if (chosenAmountRaw) {
@@ -610,7 +575,6 @@ function cleanTransactionTitle(rawBlock, chosenAmountRaw) {
   s = s.replace(/\b(DEBIT|CREDIT|DR|CR|SUCCESS|COMPLETED|UPI|IMPS|NEFT|RTGS)\b/gi, '');
   s = s.replace(/^[\s,.:;|/-]+|[\s,.:;|/-]+$/g, '').replace(/\s+/g, ' ').trim();
 
-  // Extract concise merchant/counterparty phrase if present
   const merchantMatch = /\b(?:paid to|sent to|received from|money received from|bill paid(?:\s+for)?|payment to|to)\s+([^,;|()]{2,60})/i.exec(rawBlock);
   if (merchantMatch && merchantMatch[1]) {
     const merchant = merchantMatch[1]
@@ -622,7 +586,6 @@ function cleanTransactionTitle(rawBlock, chosenAmountRaw) {
     }
   }
 
-  // Fallback: take first meaningful segment
   const firstSegment = s.split(/\s{2,}|\|/)[0].trim();
   return cleanText(firstSegment || s || 'UPI Transaction', 100);
 }
@@ -632,12 +595,8 @@ function extractUpiReference(blockText) {
   return m ? m[1] : '';
 }
 
-/**
- * Parse unstructured/semi-structured PDF or pasted UPI/Bank statement text into normalized rows.
- */
 function parseStatementLines(lines, detectedApp = 'UPI / Bank Statement') {
   const rawJoined = lines.map((l) => (typeof l === 'string' ? l : l.text)).join('\n');
-  // Infer dominant year from document text
   const yearMatch = /\b(20\d{2})\b/.exec(rawJoined);
   const fallbackYear = yearMatch ? Number.parseInt(yearMatch[1], 10) : new Date().getFullYear();
 
@@ -652,12 +611,10 @@ function parseStatementLines(lines, detectedApp = 'UPI / Bank Statement') {
 
     if (!blockText || blockText.length < 4) return;
 
-    // Ignore pure statement summary / opening / closing balance lines
     if (/^(opening balance|closing balance|total debit|total credit|statement summary|page \d+)/i.test(blockText)) {
       return;
     }
 
-    // Automatically skip failed/declined/pending UPI transactions
     if (isFailedStatusText(blockText)) {
       skippedFailed++;
       return;
@@ -666,7 +623,6 @@ function parseStatementLines(lines, detectedApp = 'UPI / Bank Statement') {
     const amounts = extractAmountsFromText(blockText);
     if (amounts.length === 0) return;
 
-    // Prefer explicit currency/Dr/Cr marked amount; for bank rows with [debit/credit, running_balance], pick the first amount before balance
     let chosen = amounts.find((a) => a.hasDrCr || a.sign);
     if (!chosen) {
       const currencyAmounts = amounts.filter((a) => a.hasCurrency);
@@ -675,7 +631,6 @@ function parseStatementLines(lines, detectedApp = 'UPI / Bank Statement') {
       } else if (currencyAmounts.length === 1) {
         chosen = currencyAmounts[0];
       } else if (amounts.length >= 2) {
-        // Bank statement line like: "12/12/2026  SWIGGY  450.00  12,450.00"
         chosen = amounts[0];
       } else {
         chosen = amounts[0];
@@ -711,7 +666,6 @@ function parseStatementLines(lines, detectedApp = 'UPI / Bank Statement') {
     const text = (typeof item === 'string' ? item : item.text).trim();
     if (!text) continue;
 
-    // Skip repeated PDF headers / footers
     if (
       /^(page \d+ of \d+|generated on|this is a system generated|statement of transactions|date\s+transaction\s+details|transaction statement for)/i.test(text)
     ) {
@@ -725,7 +679,6 @@ function parseStatementLines(lines, detectedApp = 'UPI / Bank Statement') {
       continue;
     }
 
-    // Handle standalone SMS/alert lines that contain an inline date & amount (e.g. "Debited Rs.1,299.00 ... on 22-12-26")
     const looksLikeStandaloneAlert =
       /\b(debited|credited|paid to|received from|sent to)\b/i.test(text) &&
       extractAmountsFromText(text).length > 0 &&
@@ -739,7 +692,6 @@ function parseStatementLines(lines, detectedApp = 'UPI / Bank Statement') {
     }
 
     if (currentBlock) {
-      // If current block already has an amount and next line starts a new "Paid to" / "Received from" record, split
       const blockAlreadyComplete = extractAmountsFromText(currentBlock.lines.join(' ')).length > 0;
       const lineStartsNewTxn = /^(paid to|received from|sent to|money received)\b/i.test(text);
       if (blockAlreadyComplete && lineStartsNewTxn) {
@@ -752,7 +704,6 @@ function parseStatementLines(lines, detectedApp = 'UPI / Bank Statement') {
   }
   flushBlock();
 
-  // Also parse single-line SMS alerts if no date-leading blocks matched (e.g. "Debited Rs.450.00 ... on 20-12-26")
   if (records.length === 0) {
     for (const item of lines) {
       const text = (typeof item === 'string' ? item : item.text).trim();
@@ -796,18 +747,12 @@ function parseStatementLines(lines, detectedApp = 'UPI / Bank Statement') {
   };
 }
 
-/**
- * Check if a PDF line matrix is actually tabular (e.g. HDFC/ICICI/SBI/Axis PDF tables with clear columns)
- * and convert it if clean, otherwise fall back to UPI/block parser.
- */
 function parsePdfLinesSmart(lines) {
   const fullText = lines.map((l) => l.text).join('\n');
   const detectedApp = detectStatementSource(fullText);
 
-  // Use dedicated UPI/block extractor for UPI app statements (PhonePe, GPay, Paytm, etc.)
   const isUpiApp = ['PhonePe', 'Google Pay', 'Paytm', 'Amazon Pay', 'BHIM UPI', 'CRED'].includes(detectedApp);
   if (!isUpiApp) {
-    // Check for clean tabular header row in bank PDFs
     const headerRowIdx = findTableHeaderRowIndex(lines.slice(0, 40).map((l) => l.columns));
     const candidateCols = lines[headerRowIdx] ? lines[headerRowIdx].columns : [];
     const headerJoined = candidateCols.join(' ').toLowerCase();
@@ -846,9 +791,6 @@ function parsePdfLinesSmart(lines) {
   return parsed;
 }
 
-/**
- * Universal entry point: parses ANY uploaded file (.csv, .tsv, .txt, .xlsx, .xls, .ods, .pdf).
- */
 async function parseUploadedStatement(file, options = {}) {
   const fileType = detectFileType(file);
 
@@ -876,14 +818,12 @@ async function parseUploadedStatement(file, options = {}) {
     return parseExcelBuffer(file.buffer);
   }
 
-  // Text-based: CSV, TSV, TXT
   let text = file.buffer.toString('utf8');
   if (text.charCodeAt(0) === 0xfeff) text = text.slice(1);
   if (!text.trim()) {
     throw new AppError('The uploaded file is empty.', 400, 'CSV_EMPTY');
   }
 
-  // For .txt files without clear delimiters, route through smart UPI/SMS text parser
   const delim = detectDelimiter(text, fileType === 'tsv' ? '\t' : ',');
   const matrix = parseDelimitedText(text, delim);
 
@@ -930,9 +870,6 @@ async function parseUploadedStatement(file, options = {}) {
   };
 }
 
-/**
- * Parse raw pasted text (UPI statement copy-paste, SMS debit/credit alerts, email alerts).
- */
 function parsePastedStatementText(rawText) {
   const text = String(rawText || '').trim();
   if (!text) {
@@ -941,7 +878,6 @@ function parsePastedStatementText(rawText) {
   const detectedApp = detectStatementSource(text);
   const lines = text.split(/\r?\n/).map((t) => ({ text: t.trim(), columns: [t.trim()] })).filter((l) => l.text);
 
-  // Also check if user pasted CSV/TSV text directly
   const delim = detectDelimiter(text, ',');
   if (lines.length >= 2) {
     const matrix = parseDelimitedText(text, delim);

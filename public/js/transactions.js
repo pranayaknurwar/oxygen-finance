@@ -1,4 +1,3 @@
-/* OXYGEN Transactions & Category Management Controller */
 (function () {
   'use strict';
 
@@ -218,7 +217,6 @@
     app.refreshIcons();
   }
 
-  /* Category Manager */
   async function refreshCategories() {
     const res = await api.get('/api/categories');
     app.state.categories = res.data || [];
@@ -278,13 +276,11 @@
 
     populateFilterCategories();
 
-    // Populate icon picker
     const iconSel = document.getElementById('cat-icon');
     if (iconSel) {
       iconSel.innerHTML = AVAILABLE_ICONS.map((ic) => `<option value="${ic}">${ic}</option>`).join('');
     }
 
-    // Buttons
     document.getElementById('btn-add-tx').addEventListener('click', () => openTxModal(null));
     document.getElementById('btn-manage-categories').addEventListener('click', async () => {
       resetCategoryForm();
@@ -307,19 +303,16 @@
       api.downloadUrl(`/api/export/csv?${qs.toString()}`);
     });
 
-    // Close modals
     document.querySelectorAll('[data-close-modal]').forEach((btn) => {
       btn.addEventListener('click', () => {
         document.getElementById(btn.dataset.closeModal)?.classList.add('hidden');
       });
     });
 
-    // Transaction type change updates categories
     document.getElementById('tx-type').addEventListener('change', (e) => {
       populateTxFormCategories(e.target.value);
     });
 
-    // Transaction form submit (create or update)
     document.getElementById('tx-form').addEventListener('submit', async (e) => {
       e.preventDefault();
       const id = document.getElementById('tx-id').value;
@@ -353,7 +346,6 @@
       }
     });
 
-    // Table actions delegation
     document.getElementById('tx-table-body').addEventListener('click', async (e) => {
       const btn = e.target.closest('button[data-action]');
       if (!btn) return;
@@ -383,7 +375,6 @@
       }
     });
 
-    // Category form submit
     document.getElementById('cat-form').addEventListener('submit', async (e) => {
       e.preventDefault();
       const id = document.getElementById('cat-id').value;
@@ -444,7 +435,6 @@
       }
     });
 
-    // Filters
     document.getElementById('filter-search').addEventListener('input', () => {
       clearTimeout(searchTimer);
       searchTimer = setTimeout(() => {
@@ -469,7 +459,6 @@
       loadTransactions();
     });
 
-    // Pagination
     document.getElementById('btn-prev-page').addEventListener('click', () => {
       if (currentPage > 1) {
         currentPage--;

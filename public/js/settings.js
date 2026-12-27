@@ -1,4 +1,3 @@
-/* OXYGEN Settings Controller */
 (function () {
   'use strict';
 
@@ -36,7 +35,6 @@
 
     await loadSettings();
 
-    // Profile & Email form
     document.getElementById('form-profile').addEventListener('submit', async (e) => {
       e.preventDefault();
       const btn = document.getElementById('btn-save-profile');
@@ -57,7 +55,6 @@
       }
     });
 
-    // Preferences form
     document.getElementById('form-preferences').addEventListener('submit', async (e) => {
       e.preventDefault();
       const btn = document.getElementById('btn-save-prefs');
@@ -79,7 +76,6 @@
       }
     });
 
-    // Password change form
     document.getElementById('form-password').addEventListener('submit', async (e) => {
       e.preventDefault();
       const cur = document.getElementById('pw-current').value;
@@ -107,7 +103,6 @@
       }
     });
 
-    // Logout
     document.getElementById('btn-settings-logout').addEventListener('click', async () => {
       try {
         await api.post('/api/auth/logout');
@@ -117,7 +112,6 @@
       }
     });
 
-    // Delete account
     document.getElementById('btn-open-delete').addEventListener('click', () => {
       document.getElementById('delete-account-form').reset();
       document.getElementById('delete-account-modal').classList.remove('hidden');

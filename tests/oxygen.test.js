@@ -5,7 +5,6 @@ const os = require('node:os');
 const path = require('node:path');
 const http = require('node:http');
 
-// Set test environment before requiring app modules
 const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'oxygen-test-'));
 const dbPath = path.join(tempDir, 'oxygen-test.db');
 process.env.NODE_ENV = 'test';
@@ -19,9 +18,6 @@ const { parseAmountToMinor, minorToDecimalString } = require('../src/utils/money
 const { escapeCsvCell, parseCsvText } = require('../src/services/csvService');
 const XLSX = require('xlsx');
 
-/**
- * Build a minimal valid PDF buffer containing text lines so pdfjs-dist parses it end-to-end.
- */
 function buildTestPdfBuffer(lines) {
   const escaped = lines.map((line) =>
     String(line).replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)')
@@ -62,9 +58,6 @@ let server;
 let appRef;
 let baseUrl;
 
-/**
- * Minimal cookie-jar + CSRF-aware HTTP client for testing the Express REST API.
- */
 function createClient() {
   const cookies = new Map();
   let csrfToken = null;
@@ -183,7 +176,6 @@ test.after(async () => {
   try {
     fs.rmSync(tempDir, { recursive: true, force: true });
   } catch (_) {
-    // ignore transient Windows file lock on temp dir
   }
 });
 
@@ -236,7 +228,6 @@ test('End-to-end: auth, CSRF, transactions CRUD, categories, budgets, dashboard,
   const userA = createClient();
   const userB = createClient();
 
-  // 1. Register User A
   const regA = await userA.req('POST', '/api/auth/register', {
     body: { name: 'Aarav Patel', email: 'aarav@oxygen.test', password: 'Password123' }
   });
@@ -245,13 +236,11 @@ test('End-to-end: auth, CSRF, transactions CRUD, categories, budgets, dashboard,
   assert.equal(regA.data.user.currency, 'INR');
   assert.ok(regA.data.csrfToken);
 
-  // Duplicate email rejected
   const dupEmail = await userA.req('POST', '/api/auth/register', {
     body: { name: 'Aarav 2', email: 'aarav@oxygen.test', password: 'Password123' }
   });
   assert.equal(dupEmail.status, 409);
 
-  // CSRF check blocks mutating request without token
   const savedToken = userA.getCsrf();
   userA.setCsrf('invalid-token');
   const csrfBlocked = await userA.req('POST', '/api/transactions', {
@@ -260,20 +249,17 @@ test('End-to-end: auth, CSRF, transactions CRUD, categories, budgets, dashboard,
   assert.equal(csrfBlocked.status, 403);
   userA.setCsrf(savedToken);
 
-  // 2. Default categories created for User A
   const catRes = await userA.req('GET', '/api/categories');
   assert.equal(catRes.status, 200);
   const foodCat = catRes.data.data.find((c) => c.name === 'Food & Dining' && c.type === 'expense');
   const salaryCat = catRes.data.data.find((c) => c.name === 'Salary' && c.type === 'income');
   assert.ok(foodCat && salaryCat);
 
-  // 3. Create custom category
   const newCat = await userA.req('POST', '/api/categories', {
     body: { name: 'Subscriptions', type: 'expense', icon: 'wifi' }
   });
   assert.equal(newCat.status, 201);
 
-  // 4. Create Transactions (Income + Expense)
   const txInc = await userA.req('POST', '/api/transactions', {
     body: {
       title: 'Monthly Salary',
@@ -300,11 +286,9 @@ test('End-to-end: auth, CSRF, transactions CRUD, categories, budgets, dashboard,
   assert.equal(txExp.status, 201);
   assert.equal(txExp.data.data.amount, 45050);
 
-  // Unsafe category deletion blocked while in use
   const delInUse = await userA.req('DELETE', `/api/categories/${foodCat.id}`);
   assert.equal(delInUse.status, 409);
 
-  // Edit transaction
   const txEdit = await userA.req('PUT', `/api/transactions/${txExp.data.data.id}`, {
     body: {
       title: 'Groceries Updated',
@@ -318,12 +302,10 @@ test('End-to-end: auth, CSRF, transactions CRUD, categories, budgets, dashboard,
   assert.equal(txEdit.status, 200);
   assert.equal(txEdit.data.data.amount, 50000);
 
-  // Search, filter & pagination
   const searchRes = await userA.req('GET', '/api/transactions?search=Groceries&type=expense&sort=highest');
   assert.equal(searchRes.status, 200);
   assert.equal(searchRes.data.data.length, 1);
 
-  // 5. Budgets CRUD + status math
   const budgetCreate = await userA.req('POST', '/api/budgets', {
     body: { category_id: foodCat.id, amount: '600', month: 12, year: 2026 }
   });
@@ -334,7 +316,6 @@ test('End-to-end: auth, CSRF, transactions CRUD, categories, budgets, dashboard,
   assert.equal(budgetList.data.data[0].spent_amount, 50000);
   assert.equal(budgetList.data.data[0].status, 'warning'); // 500/600 = 83.3%
 
-  // Update budget
   const budgetUpd = await userA.req('PUT', `/api/budgets/${budgetCreate.data.data.id}`, {
     body: { amount: '400' }
   });
@@ -342,7 +323,6 @@ test('End-to-end: auth, CSRF, transactions CRUD, categories, budgets, dashboard,
   const budgetAfter = await userA.req('GET', '/api/budgets?month=12&year=2026');
   assert.equal(budgetAfter.data.data[0].status, 'exceeded'); // 500/400 = 125%
 
-  // 6. Dashboard summary & charts
   const dashSummary = await userA.req('GET', '/api/dashboard/summary?period=custom&start_date=2026-12-01&end_date=2026-12-31');
   assert.equal(dashSummary.status, 200);
   assert.equal(dashSummary.data.cards.totalIncome, 5000000);
@@ -353,13 +333,11 @@ test('End-to-end: auth, CSRF, transactions CRUD, categories, budgets, dashboard,
   assert.equal(dashCharts.status, 200);
   assert.ok(Array.isArray(dashCharts.data.categories));
 
-  // 7. Analytics
   const anMonthly = await userA.req('GET', '/api/analytics/monthly?year=2026');
   assert.equal(anMonthly.status, 200);
   assert.equal(anMonthly.data.summary.totalIncome, 5000000);
   assert.equal(anMonthly.data.summary.highestSpendingCategory.name, 'Food & Dining');
 
-  // 8. CSV Import: valid, duplicate, invalid, special chars, and DD/MM/YYYY format
   const csvData = [
     'Date,Title,Type,Category,Amount,Description,Notes',
     '10/12/2026,"Lunch, Cafe",expense,Food & Dining,350.25,"Team lunch","Receipt #1"',
@@ -378,7 +356,6 @@ test('End-to-end: auth, CSRF, transactions CRUD, categories, budgets, dashboard,
   assert.equal(previewRes.data.summary.duplicateCount, 1);
   assert.equal(previewRes.data.summary.invalidCount, 2);
 
-  // Confirm import (skip duplicates)
   const confirmRes = await userA.req('POST', '/api/import/csv/confirm', {
     body: {
       previewId: previewRes.data.previewId,
@@ -391,13 +368,11 @@ test('End-to-end: auth, CSRF, transactions CRUD, categories, budgets, dashboard,
   assert.equal(confirmRes.data.summary.duplicateRows, 1);
   assert.equal(confirmRes.data.summary.failedRows, 2);
 
-  // Error report CSV download
   const errReport = await userA.req('GET', `/api/import/${confirmRes.data.summary.importId}/errors`);
   assert.equal(errReport.status, 200);
   assert.match(errReport.text, /Bad Date Row/);
   assert.match(errReport.text, /Negative Row/);
 
-  // Re-importing same CSV detects all valid rows as duplicates now
   const rePreview = await userA.uploadCsv('/api/import/csv/preview', 'bank.csv', csvData, {
     dateFormat: 'DD/MM/YYYY'
   });
@@ -405,20 +380,16 @@ test('End-to-end: auth, CSRF, transactions CRUD, categories, budgets, dashboard,
   assert.equal(rePreview.data.summary.validCount, 0);
   assert.equal(rePreview.data.summary.duplicateCount, 3);
 
-  // Reject binary file pretending to be .csv
   const fakeBinary = Buffer.from([0x50, 0x4b, 0x03, 0x04, 0x00, 0x00, 0x01]);
   const binRes = await userA.uploadCsv('/api/import/csv/preview', 'fake.csv', fakeBinary);
   assert.equal(binRes.status, 400);
 
-  // Reject unsupported executable extension
   const exeRes = await userA.uploadCsv('/api/import/csv/preview', 'malware.exe', 'Date,Title,Amount\n2026-12-01,Test,10');
   assert.equal(exeRes.status, 400);
 
-  // Reject empty CSV
   const emptyRes = await userA.uploadCsv('/api/import/csv/preview', 'empty.csv', '   \n  ');
   assert.equal(emptyRes.status, 400);
 
-  // 8B. Universal Import: PhonePe UPI PDF statement (with failed row skipped + smart categorization)
   const phonePePdf = buildTestPdfBuffer([
     'PhonePe Transaction Statement',
     'Dec 20, 2026 Paid to Swiggy Transaction ID T261220123456 UTR No. 635412345678 DEBIT Rs.450.00',
@@ -440,7 +411,6 @@ test('End-to-end: auth, CSRF, transactions CRUD, categories, budgets, dashboard,
   assert.equal(swiggyRow.category_name, 'Food & Dining');
   assert.ok(airtelRow && airtelRow.category_name === 'Bills & Utilities');
 
-  // 8C. Universal Import: Excel (.xlsx) bank statement with preamble banner rows
   const wb = XLSX.utils.book_new();
   const wsData = [
     ['HDFC Bank Account Statement'],
@@ -465,7 +435,6 @@ test('End-to-end: auth, CSRF, transactions CRUD, categories, budgets, dashboard,
   assert.ok(zomatoRow && zomatoRow.category_name === 'Food & Dining' && zomatoRow.amount === 62000);
   assert.ok(salRow && salRow.category_name === 'Salary' && salRow.type === 'income');
 
-  // 8D. Universal Import: Raw pasted UPI / SMS alert text
   const pasteRes = await userA.req('POST', '/api/import/statement/preview', {
     body: {
       rawText: [
@@ -480,7 +449,6 @@ test('End-to-end: auth, CSRF, transactions CRUD, categories, budgets, dashboard,
   assert.ok(pasteRes.data.validSample.some((r) => r.category_name === 'Transportation'));
   assert.ok(pasteRes.data.validSample.some((r) => r.category_name === 'Shopping'));
 
-  // 8E. Universal Import: TSV file
   const tsvData = 'Date\tTitle\tType\tAmount\n2026-12-18\tNetflix\texpense\t649.00\n';
   const tsvPrev = await userA.uploadCsv('/api/import/statement/preview', 'export.tsv', tsvData, {
     dateFormat: 'AUTO'
@@ -489,7 +457,6 @@ test('End-to-end: auth, CSRF, transactions CRUD, categories, budgets, dashboard,
   assert.equal(tsvPrev.data.summary.validCount, 1);
   assert.equal(tsvPrev.data.validSample[0].category_name, 'Entertainment');
 
-  // 9. CSV Export (with formula injection safety check)
   await userA.req('POST', '/api/transactions', {
     body: {
       title: '=CMD("calc")',
@@ -505,7 +472,6 @@ test('End-to-end: auth, CSRF, transactions CRUD, categories, budgets, dashboard,
   assert.match(exportRes.text, /"'=CMD\(""calc""\)"/);
   assert.ok(!exportRes.text.includes('Monthly Salary'));
 
-  // 10. Multi-user data isolation: Register User B
   const regB = await userB.req('POST', '/api/auth/register', {
     body: { name: 'Priya Nair', email: 'priya@oxygen.test', password: 'Password456' }
   });
@@ -515,20 +481,16 @@ test('End-to-end: auth, CSRF, transactions CRUD, categories, budgets, dashboard,
   assert.equal(bTxList.status, 200);
   assert.equal(bTxList.data.data.length, 0);
 
-  // User B cannot read, edit, or delete User A's transaction
   assert.equal((await userB.req('GET', `/api/transactions/${txInc.data.data.id}`)).status, 404);
   assert.equal((await userB.req('DELETE', `/api/transactions/${txInc.data.data.id}`)).status, 404);
   assert.equal((await userB.req('DELETE', `/api/budgets/${budgetCreate.data.data.id}`)).status, 404);
 
-  // User B cannot download User A's import error report
   assert.equal((await userB.req('GET', `/api/import/${confirmRes.data.summary.importId}/errors`)).status, 404);
 
-  // User B's CSV export contains zero User A records
   const bExport = await userB.req('GET', '/api/export/csv');
   assert.equal(bExport.status, 200);
   assert.ok(!bExport.text.includes('Monthly Salary'));
 
-  // 11. Settings update & Password change + Logout + Login
   const setRes = await userA.req('PUT', '/api/settings', {
     body: { currency: 'USD', theme: 'light', date_format: 'DD/MM/YYYY' }
   });
@@ -540,19 +502,16 @@ test('End-to-end: auth, CSRF, transactions CRUD, categories, budgets, dashboard,
   assert.equal(logoutRes.status, 200);
   assert.equal((await userA.req('GET', '/api/auth/me')).status, 401);
 
-  // Invalid credentials rejected
   const badLogin = await userA.req('POST', '/api/auth/login', {
     body: { email: 'aarav@oxygen.test', password: 'WrongPassword1' }
   });
   assert.equal(badLogin.status, 401);
 
-  // Valid login succeeds
   const goodLogin = await userA.req('POST', '/api/auth/login', {
     body: { email: 'aarav@oxygen.test', password: 'Password123' }
   });
   assert.equal(goodLogin.status, 200);
 
-  // Delete transaction & budget
   assert.equal((await userA.req('DELETE', `/api/transactions/${txExp.data.data.id}`)).status, 200);
   assert.equal((await userA.req('DELETE', `/api/budgets/${budgetCreate.data.data.id}`)).status, 200);
 });

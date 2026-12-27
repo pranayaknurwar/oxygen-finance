@@ -1,4 +1,3 @@
-/* OXYGEN Authentication Page Controller (Login & Register) */
 (function () {
   'use strict';
 
@@ -32,7 +31,6 @@
       : defaultLabel;
   }
 
-  // Theme toggle on auth pages
   function initAuthTheme() {
     let saved = 'dark';
     try {
@@ -62,13 +60,11 @@
       try {
         localStorage.setItem('oxygen_theme', isDark ? 'dark' : 'light');
       } catch (_) {
-        // ignore
       }
       syncIcon();
     });
   }
 
-  // Password visibility toggles
   function initPasswordToggles() {
     document.querySelectorAll('[data-toggle-password]').forEach((btn) => {
       btn.addEventListener('click', () => {

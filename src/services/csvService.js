@@ -42,57 +42,6 @@ const COLUMN_SYNONYMS = {
   ]
 };
 
-/**
- * Validate uploaded buffer to ensure it is text/CSV and not binary or oversized.
- */
-function validateCsvBuffer(file) {
-  if (!file || !file.buffer) {
-    throw new AppError('Please upload a CSV file.', 400, 'CSV_MISSING');
-  }
-  if (file.size > config.CSV_MAX_BYTES || file.buffer.length > config.CSV_MAX_BYTES) {
-    throw new AppError('CSV file exceeds the maximum allowed size of 5 MB.', 400, 'CSV_TOO_LARGE');
-  }
-  if (file.buffer.length === 0) {
-    throw new AppError('The uploaded CSV file is empty.', 400, 'CSV_EMPTY');
-  }
-
-  const ext = String(file.originalname || '').toLowerCase();
-  if (!ext.endsWith('.csv')) {
-    throw new AppError('Only .csv files are accepted.', 400, 'INVALID_FILE_TYPE');
-  }
-
-  // Inspect bytes to reject binary files masquerading as .csv
-  const sampleLen = Math.min(file.buffer.length, 8192);
-  for (let i = 0; i < sampleLen; i++) {
-    if (file.buffer[i] === 0x00) {
-      throw new AppError('Invalid file content. Please upload a plain UTF-8 CSV file.', 400, 'INVALID_CSV_CONTENT');
-    }
-  }
-
-  // Reject ZIP/PDF/PNG magic headers explicitly
-  const hexHead = file.buffer.subarray(0, 4).toString('hex');
-  if (
-    hexHead.startsWith('504b0304') || // zip/xlsx
-    hexHead.startsWith('25504446') || // pdf
-    hexHead.startsWith('89504e47') || // png
-    hexHead.startsWith('ffd8ff')      // jpeg
-  ) {
-    throw new AppError('Invalid file content. Please upload a valid CSV text file.', 400, 'INVALID_CSV_CONTENT');
-  }
-
-  let text = file.buffer.toString('utf8');
-  if (text.charCodeAt(0) === 0xfeff) {
-    text = text.slice(1); // Strip UTF-8 BOM
-  }
-  if (!text.trim()) {
-    throw new AppError('The uploaded CSV file contains no data.', 400, 'CSV_EMPTY');
-  }
-  return text;
-}
-
-/**
- * RFC-4180 compliant CSV parser supporting quotes, escaped quotes (""), commas, and CRLF/LF.
- */
 function parseCsvText(text) {
   const rows = [];
   let row = [];
@@ -150,7 +99,6 @@ function parseCsvText(text) {
     rows.push(row);
   }
 
-  // Filter out completely blank rows
   const nonEmptyRows = rows.filter((r) => r.some((cell) => String(cell).trim() !== ''));
   if (nonEmptyRows.length === 0) {
     throw new AppError('The uploaded CSV file contains no readable rows.', 400, 'CSV_EMPTY');
@@ -181,9 +129,6 @@ function normalizeHeader(h) {
     .replace(/[^a-z0-9_]/g, '');
 }
 
-/**
- * Automatically detect standard OXYGEN fields from arbitrary CSV headers.
- */
 function detectColumnMapping(headers) {
   const normalized = headers.map(normalizeHeader);
   const mapping = {
@@ -200,14 +145,12 @@ function detectColumnMapping(headers) {
 
   const usedIndices = new Set();
 
-  // First pass: exact priority matches across synonym lists
   for (const field of ['date', 'title', 'type', 'category', 'amount', 'debit', 'credit', 'description', 'notes']) {
     const synonyms = COLUMN_SYNONYMS[field];
     for (const syn of synonyms) {
       const idx = normalized.findIndex((h, i) => h === syn && !usedIndices.has(i));
       if (idx !== -1) {
         mapping[field] = headers[idx];
-        // Allow description/title sharing only if no separate column exists
         if (field !== 'title' || syn !== 'description') {
           usedIndices.add(idx);
         }
@@ -216,7 +159,6 @@ function detectColumnMapping(headers) {
     }
   }
 
-  // Second pass: substring matching for unmapped fields
   for (const field of ['date', 'title', 'type', 'category', 'amount', 'debit', 'credit', 'description', 'notes']) {
     if (mapping[field]) continue;
     const synonyms = COLUMN_SYNONYMS[field];
@@ -234,7 +176,6 @@ function detectColumnMapping(headers) {
 
 function sanitizeImportedText(val, maxLen = 250) {
   const cleaned = String(val || '')
-    // eslint-disable-next-line no-control-regex
     .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '')
     .trim();
   return cleaned.length > maxLen ? cleaned.slice(0, maxLen) : cleaned;
@@ -252,9 +193,6 @@ function normalizeType(rawType) {
   return null;
 }
 
-/**
- * Compute deterministic SHA-256 fingerprint for duplicate detection.
- */
 function computeFingerprint(userId, txDate, type, amountMinor, title, description, occurrence = 1) {
   const payload = [
     String(userId),
@@ -279,9 +217,6 @@ function computeBaseKey(userId, txDate, type, amountMinor, title, description) {
   ].join('|');
 }
 
-/**
- * Validate parsed CSV rows with explicit mapping & dateFormat, resolving categories and duplicates.
- */
 function validateAndPrepareRows({ userId, headers, rawRows, mapping, dateFormat = 'YYYY-MM-DD' }) {
   const db = getDb();
   const headerIndex = new Map(headers.map((h, i) => [h, i]));
@@ -293,7 +228,6 @@ function validateAndPrepareRows({ userId, headers, rawRows, mapping, dateFormat 
     return String(row[idx] ?? '').trim();
   };
 
-  // Validate required column mapping
   if (!mapping.date) {
     throw new AppError('Required column mapping missing: Date.', 400, 'MAPPING_MISSING_DATE');
   }
@@ -308,7 +242,6 @@ function validateAndPrepareRows({ userId, headers, rawRows, mapping, dateFormat 
     );
   }
 
-  // Load user categories for matching
   const categories = db
     .prepare('SELECT id, name, type FROM categories WHERE user_id = ?')
     .all(userId);
@@ -323,7 +256,6 @@ function validateAndPrepareRows({ userId, headers, rawRows, mapping, dateFormat 
     }
   }
 
-  // Existing fingerprints and base keys for accurate duplicate detection
   const existingRows = db
     .prepare(
       'SELECT transaction_date, type, amount, title, description, import_fingerprint FROM transactions WHERE user_id = ?'
@@ -431,7 +363,6 @@ function validateAndPrepareRows({ userId, headers, rawRows, mapping, dateFormat 
         }
       }
 
-      // Check Dr/Cr suffix embedded in rawAmount cell (e.g. "450.00 DR", "12,000.00 CR")
       if (!type && rawAmount) {
         if (/\b(DR|DEBIT)\.?$/i.test(rawAmount)) type = 'expense';
         else if (/\b(CR|CREDIT)\.?$/i.test(rawAmount)) type = 'income';
@@ -442,7 +373,6 @@ function validateAndPrepareRows({ userId, headers, rawRows, mapping, dateFormat 
       errors.push('Transaction type is required (income or expense)');
     }
 
-    // Category resolution (auto-categorize UPI / bank narrations when category cell is blank)
     let categoryId = null;
     let categoryName = 'Other';
     let categoryWarning = null;
@@ -553,9 +483,6 @@ function validateAndPrepareRows({ userId, headers, rawRows, mapping, dateFormat 
   };
 }
 
-/**
- * Neutralize spreadsheet formula injection and properly escape RFC-4180 CSV cells.
- */
 function escapeCsvCell(value, neutralizeFormulas = true) {
   let str = value === null || value === undefined ? '' : String(value);
   if (neutralizeFormulas && str.length > 0 && /^[=+\-@\t\r]/.test(str)) {
@@ -567,9 +494,6 @@ function escapeCsvCell(value, neutralizeFormulas = true) {
   return str;
 }
 
-/**
- * Generate a complete UTF-8 CSV string from rows and headers.
- */
 function buildCsvString(headers, rows, neutralizeFormulas = true) {
   const headerLine = headers.map((h) => escapeCsvCell(h, false)).join(',');
   const dataLines = rows.map((r) =>
@@ -619,10 +543,6 @@ function getSampleCsvTemplate() {
   return buildCsvString(headers, rows, false);
 }
 
-/**
- * Commit validated rows inside a single atomic SQLite transaction.
- * If any unexpected DB error happens, zero records are left partially inserted.
- */
 function commitCsvImport({
   userId,
   filename,
@@ -677,7 +597,6 @@ function commitCsvImport({
         }
       }
 
-      // If user explicitly chose NOT to skip duplicates, omit fingerprint so unique index allows re-import
       const fpToStore = row.isDuplicate && !skipDuplicates ? null : row.fingerprint;
 
       try {
@@ -738,7 +657,6 @@ function commitCsvImport({
 }
 
 module.exports = {
-  validateCsvBuffer,
   parseCsvText,
   detectColumnMapping,
   validateAndPrepareRows,

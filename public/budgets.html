@@ -17,7 +17,6 @@
     <div id="oxy-header-mount"></div>
 
     <main class="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto space-y-6">
-      <!-- Period Controls -->
       <section class="flex flex-wrap items-center justify-between gap-3">
         <div class="flex items-center gap-2">
           <select id="budget-month" class="oxy-input w-auto py-2"></select>
@@ -29,10 +28,8 @@
         </button>
       </section>
 
-      <!-- Warning Banner -->
       <div id="budget-warnings-banner" class="hidden"></div>
 
-      <!-- Summary Cards -->
       <section class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         <div class="oxy-card p-5">
           <span class="text-xs font-semibold uppercase tracking-wider text-slate-500">Total Monthly Budget</span>
@@ -58,7 +55,6 @@
         </div>
       </section>
 
-      <!-- Budget Cards Grid -->
       <section>
         <div class="flex items-center justify-between mb-3">
           <h2 class="text-base font-bold text-slate-900 dark:text-white">Active Budgets</h2>
@@ -73,7 +69,6 @@
     </main>
   </div>
 
-  <!-- Add/Edit Budget Modal -->
   <div id="budget-modal" class="hidden oxy-modal-backdrop">
     <div class="oxy-modal-panel max-w-md p-6" role="dialog" aria-modal="true">
       <div class="flex items-center justify-between mb-5">

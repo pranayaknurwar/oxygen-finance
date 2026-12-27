@@ -5,9 +5,6 @@ const config = require('../config/env');
 
 let dbInstance = null;
 
-/**
- * Safely apply additive schema migrations on existing databases without data loss.
- */
 function applySafeMigrations(db) {
   const userCols = db.prepare('PRAGMA table_info(users)').all().map((c) => c.name);
   if (userCols.length > 0 && !userCols.includes('date_format')) {
@@ -25,11 +22,6 @@ function applySafeMigrations(db) {
   }
 }
 
-/**
- * Initialize SQLite database (creates parent directory if needed, enables WAL & foreign keys,
- * runs idempotent schema creation and safe additive migrations).
- * Never resets or overwrites an existing database.
- */
 function initDatabase(customPath = null) {
   if (dbInstance && !customPath) {
     return dbInstance;
@@ -71,7 +63,6 @@ function closeDb() {
     try {
       dbInstance.pragma('wal_checkpoint(PASSIVE)');
     } catch (_) {
-      // ignore checkpoint error on shutdown
     }
     dbInstance.close();
     dbInstance = null;
