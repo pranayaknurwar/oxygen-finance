@@ -62,7 +62,11 @@ async function startServer() {
   process.on('SIGINT', () => gracefulShutdown('SIGINT'));
 }
 
-startServer().catch((err) => {
-  console.error('[OXYGEN] Fatal: Could not start server:', err);
-  process.exit(1);
-});
+if (require.main === module) {
+  startServer().catch((err) => {
+    console.error('[OXYGEN] Fatal: Could not start server:', err);
+    process.exit(1);
+  });
+}
+
+module.exports = { startServer };

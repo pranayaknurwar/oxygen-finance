@@ -56,17 +56,21 @@ function createApp(options = {}) {
 
   app.use(requestLogger);
 
-  // Surface missing production SESSION_SECRET clearly instead of crashing function invocation.
-  app.use((req, res, next) => {
-    if (config.SESSION_SECRET_ERROR && req.path !== '/health') {
-      return res.status(500).json({
-        success: false,
-        code: 'MISSING_SESSION_SECRET',
-        error: config.SESSION_SECRET_ERROR
-      });
-    }
-    return next();
-  });
+  const publicDir = path.join(__dirname, '..', 'public');
+  const nodeModulesDir = path.join(__dirname, '..', 'node_modules');
+
+  // Serve static assets and vendor libraries first so they never depend on SESSION_SECRET or DB.
+  app.use(
+    '/vendor/chart.js',
+    express.static(path.join(nodeModulesDir, 'chart.js', 'dist'), { maxAge: '7d' })
+  );
+  app.use(
+    '/vendor/lucide',
+    express.static(path.join(nodeModulesDir, 'lucide', 'dist', 'umd'), { maxAge: '7d' })
+  );
+  app.use('/css', express.static(path.join(publicDir, 'css'), { maxAge: config.IS_PRODUCTION ? '1h' : 0 }));
+  app.use('/js', express.static(path.join(publicDir, 'js'), { maxAge: config.IS_PRODUCTION ? '1h' : 0 }));
+  app.use('/assets', express.static(path.join(publicDir, 'assets'), { maxAge: config.IS_PRODUCTION ? '7d' : 0 }));
 
   app.get('/health', async (_req, res) => {
     try {
@@ -95,21 +99,17 @@ function createApp(options = {}) {
     }
   });
 
-  const publicDir = path.join(__dirname, '..', 'public');
-  const nodeModulesDir = path.join(__dirname, '..', 'node_modules');
-
-  // Serve static vendor/asset files before DB/session middleware so assets never block on DB.
-  app.use(
-    '/vendor/chart.js',
-    express.static(path.join(nodeModulesDir, 'chart.js', 'dist'), { maxAge: '7d' })
-  );
-  app.use(
-    '/vendor/lucide',
-    express.static(path.join(nodeModulesDir, 'lucide', 'dist', 'umd'), { maxAge: '7d' })
-  );
-  app.use('/css', express.static(path.join(publicDir, 'css'), { maxAge: config.IS_PRODUCTION ? '1h' : 0 }));
-  app.use('/js', express.static(path.join(publicDir, 'js'), { maxAge: config.IS_PRODUCTION ? '1h' : 0 }));
-  app.use('/assets', express.static(path.join(publicDir, 'assets'), { maxAge: config.IS_PRODUCTION ? '7d' : 0 }));
+  // Surface missing production SESSION_SECRET clearly on dynamic/session routes instead of crashing invocation.
+  app.use((req, res, next) => {
+    if (config.SESSION_SECRET_ERROR) {
+      return res.status(500).json({
+        success: false,
+        code: 'MISSING_SESSION_SECRET',
+        error: config.SESSION_SECRET_ERROR
+      });
+    }
+    return next();
+  });
 
   app.use(async (_req, _res, next) => {
     try {
