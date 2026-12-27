@@ -130,6 +130,14 @@ async function initDatabase(customPath = null) {
   const runInit = async () => {
     const db = createLibsqlClient(customPath ? { databasePath: customPath } : {});
 
+    if (config.IS_VERCEL && !db.isRemote && !customPath) {
+      console.warn(
+        '[OXYGEN][DB] Running on Vercel with ephemeral /tmp SQLite storage. ' +
+        'Accounts and transactions will NOT persist across cold starts or instances. ' +
+        'Set TURSO_DATABASE_URL and TURSO_AUTH_TOKEN in Vercel Environment Variables.'
+      );
+    }
+
     try {
       await db.run('PRAGMA foreign_keys = ON');
       if (!db.isRemote) {

@@ -211,8 +211,11 @@
       `;
 
       const close = (result) => {
-        backdrop.remove();
-        resolve(result);
+        backdrop.classList.add('oxy-closing');
+        setTimeout(() => {
+          backdrop.remove();
+          resolve(result);
+        }, 150);
       };
 
       backdrop.addEventListener('click', (e) => {
@@ -222,6 +225,87 @@
       backdrop.querySelector('[data-action="confirm"]').addEventListener('click', () => close(true));
       document.body.appendChild(backdrop);
       refreshIcons();
+    });
+  }
+
+  const prefetchedUrls = new Set();
+
+  function prefetchPage(href) {
+    if (!href || prefetchedUrls.has(href)) return;
+    if (!href.startsWith('/') || href.startsWith('/api/')) return;
+    prefetchedUrls.add(href);
+    const link = document.createElement('link');
+    link.rel = 'prefetch';
+    link.as = 'document';
+    link.href = href;
+    document.head.appendChild(link);
+  }
+
+  function prefersReducedMotion() {
+    return window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  }
+
+  function wireSmoothNavigation() {
+    if (window.__oxyNavWired) return;
+    window.__oxyNavWired = true;
+
+    const onIntent = (e) => {
+      const a = e.target.closest('a[href]');
+      if (!a) return;
+      const href = a.getAttribute('href');
+      if (href && href.startsWith('/') && href.endsWith('.html')) {
+        prefetchPage(href);
+      }
+    };
+    document.addEventListener('pointerenter', onIntent, true);
+    document.addEventListener('focusin', onIntent, true);
+  }
+
+  function resolveModalEl(target) {
+    return typeof target === 'string' ? document.getElementById(target) : target;
+  }
+
+  function openModal(target) {
+    const el = resolveModalEl(target);
+    if (!el) return;
+    if (el.__oxyCloseTimer) {
+      clearTimeout(el.__oxyCloseTimer);
+      el.__oxyCloseTimer = null;
+    }
+    el.classList.remove('oxy-closing', 'hidden');
+  }
+
+  function closeModal(target) {
+    const el = resolveModalEl(target);
+    if (!el || el.classList.contains('hidden')) return;
+    if (prefersReducedMotion()) {
+      el.classList.add('hidden');
+      el.classList.remove('oxy-closing');
+      return;
+    }
+    if (el.classList.contains('oxy-closing')) return;
+    el.classList.add('oxy-closing');
+    el.__oxyCloseTimer = setTimeout(() => {
+      el.classList.add('hidden');
+      el.classList.remove('oxy-closing');
+      el.__oxyCloseTimer = null;
+    }, 150);
+  }
+
+  function wireModalEnhancements() {
+    if (window.__oxyModalWired) return;
+    window.__oxyModalWired = true;
+    document.addEventListener('click', (e) => {
+      if (e.target && e.target.classList && e.target.classList.contains('oxy-modal-backdrop')) {
+        if (!e.target.id) return;
+        closeModal(e.target);
+      }
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape') return;
+      document.querySelectorAll('.oxy-modal-backdrop:not(.hidden)').forEach((m) => {
+        if (m.id) closeModal(m);
+      });
     });
   }
 
@@ -237,24 +321,24 @@
 
     if (sidebarMount) {
       sidebarMount.innerHTML = `
-        <div id="oxy-mobile-overlay" class="fixed inset-0 z-30 bg-slate-950/60 backdrop-blur-sm hidden lg:hidden"></div>
-        <aside id="oxy-sidebar" class="fixed lg:sticky top-0 left-0 z-40 h-screen w-64 shrink-0 bg-white dark:bg-navy-900 border-r border-slate-200 dark:border-slate-800/80 flex flex-col transform -translate-x-full lg:translate-x-0 transition-transform duration-200 ease-out">
+        <div id="oxy-mobile-overlay" class="fixed inset-0 z-30 bg-slate-950/60 backdrop-blur-sm opacity-0 pointer-events-none lg:hidden"></div>
+        <aside id="oxy-sidebar" class="fixed lg:sticky top-0 left-0 z-40 h-screen w-64 shrink-0 bg-white dark:bg-navy-900 border-r border-slate-200 dark:border-slate-800/80 flex flex-col transform -translate-x-full lg:translate-x-0">
           <div class="h-16 px-5 flex items-center justify-between border-b border-slate-200/80 dark:border-slate-800/80">
-            <a href="/dashboard.html" class="flex items-center gap-3">
-              <img src="/assets/logo.svg" alt="OXYGEN" class="w-9 h-9 rounded-xl shadow-glow" />
+            <a href="/dashboard.html" class="flex items-center gap-3 group">
+              <img src="/assets/logo.svg" alt="OXYGEN" class="w-9 h-9 rounded-xl shadow-glow transition-transform duration-200 group-hover:scale-105" />
               <div>
                 <span class="text-lg font-extrabold tracking-tight text-slate-900 dark:text-white">OXYGEN</span>
                 <span class="block text-[10px] font-semibold uppercase tracking-widest text-emerald-500 -mt-1">Personal Finance</span>
               </div>
             </a>
-            <button id="oxy-sidebar-close" type="button" class="lg:hidden p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-navy-800" aria-label="Close navigation">
+            <button id="oxy-sidebar-close" type="button" class="lg:hidden p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-navy-800 transition-colors" aria-label="Close navigation">
               <i data-lucide="x" class="w-5 h-5"></i>
             </button>
           </div>
 
           <nav class="flex-1 overflow-y-auto px-3 py-4 space-y-1" aria-label="Main navigation">
             ${NAV_ITEMS.map((item) => `
-              <a href="${item.href}" class="oxy-nav-link ${item.id === activePageId ? 'active' : ''}">
+              <a href="${item.href}" class="oxy-nav-link ${item.id === activePageId ? 'active' : ''}" ${item.id === activePageId ? 'aria-current="page"' : ''}>
                 <i data-lucide="${item.icon}" class="w-5 h-5 shrink-0"></i>
                 <span>${item.label}</span>
               </a>
@@ -262,7 +346,7 @@
           </nav>
 
           <div class="p-3 border-t border-slate-200/80 dark:border-slate-800/80 space-y-2">
-            <a href="/settings.html" class="flex items-center gap-3 p-2.5 rounded-xl hover:bg-slate-100 dark:hover:bg-navy-800/80 transition">
+            <a href="/settings.html" class="flex items-center gap-3 p-2.5 rounded-xl hover:bg-slate-100 dark:hover:bg-navy-800/80 transition-all duration-150 hover:translate-x-0.5">
               <div class="w-9 h-9 rounded-full bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 font-bold text-sm flex items-center justify-center shrink-0">
                 ${escapeHtml(initials)}
               </div>
@@ -326,16 +410,24 @@
 
     const openSidebar = () => {
       sidebar?.classList.remove('-translate-x-full');
-      overlay?.classList.remove('hidden');
+      overlay?.classList.remove('opacity-0', 'pointer-events-none');
+      overlay?.classList.add('opacity-100');
     };
     const closeSidebar = () => {
       sidebar?.classList.add('-translate-x-full');
-      overlay?.classList.add('hidden');
+      overlay?.classList.add('opacity-0', 'pointer-events-none');
+      overlay?.classList.remove('opacity-100');
     };
 
     openBtn?.addEventListener('click', openSidebar);
     closeBtn?.addEventListener('click', closeSidebar);
     overlay?.addEventListener('click', closeSidebar);
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        closeSidebar();
+        notifPanel?.classList.add('hidden');
+      }
+    });
 
     document.getElementById('oxy-theme-toggle')?.addEventListener('click', async () => {
       const next = document.documentElement.classList.contains('dark') ? 'light' : 'dark';
@@ -350,6 +442,10 @@
     document.getElementById('oxy-logout-btn')?.addEventListener('click', async () => {
       try {
         await window.OxygenAPI.post('/api/auth/logout');
+        try {
+          sessionStorage.removeItem('oxygen_user_preview');
+        } catch (_) {
+        }
         window.location.href = '/';
       } catch (err) {
         showToast(err.message || 'Logout failed', 'error');
@@ -370,6 +466,8 @@
       }
     });
 
+    wireSmoothNavigation();
+    wireModalEnhancements();
     refreshIcons();
     loadNotifications();
   }
@@ -418,31 +516,77 @@
     }
   }
 
-  async function bootstrapPage({ pageId, title, subtitle = '' }) {
+  function saveUserPreview(user) {
     try {
-      const me = await window.OxygenAPI.get('/api/auth/me', { skipAuthRedirect: true });
-      state.user = me.user;
-      window.OxygenAPI.setCsrfToken(me.csrfToken);
-      applyTheme(me.user.theme || 'dark');
+      sessionStorage.setItem(
+        'oxygen_user_preview',
+        JSON.stringify({
+          name: user.name,
+          email: user.email,
+          currency: user.currency,
+          theme: user.theme,
+          date_format: user.date_format
+        })
+      );
     } catch (_) {
+    }
+  }
+
+  function loadUserPreview() {
+    try {
+      const raw = sessionStorage.getItem('oxygen_user_preview');
+      return raw ? JSON.parse(raw) : null;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  async function bootstrapPage({ pageId, title, subtitle = '' }) {
+    const cached = loadUserPreview();
+    let shellRendered = false;
+
+    if (cached && cached.email) {
+      state.user = cached;
+      applyTheme(cached.theme || 'dark');
+      renderAppShell(pageId, title, subtitle);
+      shellRendered = true;
+    }
+
+    const [meResult, catResult] = await Promise.allSettled([
+      window.OxygenAPI.get('/api/auth/me', { skipAuthRedirect: true }),
+      window.OxygenAPI.get('/api/categories', { skipAuthRedirect: true })
+    ]);
+
+    if (meResult.status !== 'fulfilled') {
+      try {
+        sessionStorage.removeItem('oxygen_user_preview');
+      } catch (_) {
+      }
       window.location.href = '/';
       return null;
     }
 
-    renderAppShell(pageId, title, subtitle);
+    const me = meResult.value;
+    state.user = me.user;
+    window.OxygenAPI.setCsrfToken(me.csrfToken);
+    saveUserPreview(me.user);
+    applyTheme(me.user.theme || 'dark');
 
-    try {
-      const catRes = await window.OxygenAPI.get('/api/categories');
-      state.categories = catRes.data || [];
-    } catch (_) {
-      state.categories = [];
+    if (!shellRendered) {
+      renderAppShell(pageId, title, subtitle);
+    } else {
+      updateSidebarUser(me.user);
     }
+
+    state.categories =
+      catResult.status === 'fulfilled' ? catResult.value.data || [] : [];
 
     return state.user;
   }
 
   function updateSidebarUser(user) {
     state.user = user;
+    saveUserPreview(user);
     const nameEl = document.getElementById('oxy-sidebar-username');
     const emailEl = document.getElementById('oxy-sidebar-email');
     if (nameEl) nameEl.textContent = user.name;
@@ -485,6 +629,8 @@
     refreshIcons,
     showToast,
     confirmDialog,
+    openModal,
+    closeModal,
     bootstrapPage,
     loadNotifications,
     updateSidebarUser,

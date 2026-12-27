@@ -162,7 +162,7 @@
       document.getElementById('tx-date').value = app.todayISO();
       document.getElementById('tx-submit').textContent = 'Add Transaction';
     }
-    modal.classList.remove('hidden');
+    app.openModal(modal);
   }
 
   function openDetailModal(tx) {
@@ -210,10 +210,10 @@
       </dl>
     `;
     document.getElementById('tx-detail-edit').onclick = () => {
-      document.getElementById('tx-detail-modal').classList.add('hidden');
-      openTxModal(tx);
+      app.closeModal('tx-detail-modal');
+      setTimeout(() => openTxModal(tx), 160);
     };
-    document.getElementById('tx-detail-modal').classList.remove('hidden');
+    app.openModal('tx-detail-modal');
     app.refreshIcons();
   }
 
@@ -285,7 +285,7 @@
     document.getElementById('btn-manage-categories').addEventListener('click', async () => {
       resetCategoryForm();
       await refreshCategories();
-      document.getElementById('categories-modal').classList.remove('hidden');
+      app.openModal('categories-modal');
     });
 
     document.getElementById('btn-export-filtered').addEventListener('click', () => {
@@ -305,7 +305,7 @@
 
     document.querySelectorAll('[data-close-modal]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        document.getElementById(btn.dataset.closeModal)?.classList.add('hidden');
+        app.closeModal(btn.dataset.closeModal);
       });
     });
 
@@ -337,7 +337,7 @@
           await api.post('/api/transactions', payload);
           app.showToast('Transaction added!', 'success');
         }
-        document.getElementById('tx-modal').classList.add('hidden');
+        app.closeModal('tx-modal');
         await loadTransactions();
       } catch (err) {
         app.showToast(err.message || 'Could not save transaction.', 'error');

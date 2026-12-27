@@ -106,6 +106,10 @@
     document.getElementById('btn-settings-logout').addEventListener('click', async () => {
       try {
         await api.post('/api/auth/logout');
+        try {
+          sessionStorage.removeItem('oxygen_user_preview');
+        } catch (_) {
+        }
         window.location.href = '/';
       } catch (err) {
         app.showToast(err.message || 'Logout failed.', 'error');
@@ -114,12 +118,12 @@
 
     document.getElementById('btn-open-delete').addEventListener('click', () => {
       document.getElementById('delete-account-form').reset();
-      document.getElementById('delete-account-modal').classList.remove('hidden');
+      app.openModal('delete-account-modal');
     });
 
     document.querySelectorAll('[data-close-modal]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        document.getElementById(btn.dataset.closeModal)?.classList.add('hidden');
+        app.closeModal(btn.dataset.closeModal);
       });
     });
 
@@ -133,6 +137,10 @@
           confirmation: document.getElementById('del-confirm').value.trim()
         });
         app.showToast('Account deleted. Goodbye!', 'info');
+        try {
+          sessionStorage.removeItem('oxygen_user_preview');
+        } catch (_) {
+        }
         setTimeout(() => {
           window.location.href = '/';
         }, 700);

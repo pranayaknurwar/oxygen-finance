@@ -210,7 +210,7 @@
       document.getElementById('b-category').disabled = false;
       document.getElementById('b-submit').textContent = 'Save Budget';
     }
-    modal.classList.remove('hidden');
+    app.openModal(modal);
   }
 
   document.addEventListener('DOMContentLoaded', async () => {
@@ -235,7 +235,7 @@
 
     document.querySelectorAll('[data-close-modal]').forEach((btn) => {
       btn.addEventListener('click', () => {
-        document.getElementById(btn.dataset.closeModal)?.classList.add('hidden');
+        app.closeModal(btn.dataset.closeModal);
       });
     });
 
@@ -260,7 +260,7 @@
           });
           app.showToast('Budget created!', 'success');
         }
-        document.getElementById('budget-modal').classList.add('hidden');
+        app.closeModal('budget-modal');
         await loadBudgets();
       } catch (err) {
         app.showToast(err.message || 'Could not save budget.', 'error');

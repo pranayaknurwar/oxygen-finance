@@ -2,14 +2,31 @@
 @tailwind components;
 @tailwind utilities;
 
+:root {
+  --oxy-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --oxy-fast: 140ms;
+  --oxy-normal: 190ms;
+  --oxy-enter: 170ms;
+}
+
 @layer base {
   html {
     font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
     scroll-behavior: smooth;
+    scrollbar-gutter: stable;
+    @apply bg-slate-50 dark:bg-navy-950;
   }
 
   body {
     @apply bg-slate-50 text-slate-900 dark:bg-navy-950 dark:text-slate-100 antialiased transition-colors duration-200;
+  }
+
+  main {
+    animation: oxyFadeIn var(--oxy-enter) var(--oxy-ease) both;
+  }
+
+  tr {
+    transition: background-color var(--oxy-fast) var(--oxy-ease);
   }
 
   ::-webkit-scrollbar {
@@ -26,17 +43,35 @@
 
 @layer components {
   .oxy-card {
-    @apply bg-white dark:bg-navy-900 border border-slate-200/80 dark:border-slate-800/80 rounded-2xl shadow-card-light dark:shadow-card transition-all duration-200;
+    @apply bg-white dark:bg-navy-900 border border-slate-200/80 dark:border-slate-800/80 rounded-2xl shadow-card-light dark:shadow-card;
+    transition:
+      transform var(--oxy-normal) var(--oxy-ease),
+      border-color var(--oxy-normal) var(--oxy-ease),
+      box-shadow var(--oxy-normal) var(--oxy-ease),
+      background-color var(--oxy-normal) var(--oxy-ease);
   }
 
   .oxy-card-hover {
     @apply oxy-card hover:border-emerald-500/40 dark:hover:border-emerald-500/40;
   }
 
+  .oxy-card-hover:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 10px 28px -10px rgba(2, 6, 23, 0.35), 0 0 0 1px rgba(16, 185, 129, 0.14);
+  }
+
+  html:not(.dark) .oxy-card-hover:hover {
+    box-shadow: 0 10px 26px -10px rgba(15, 23, 42, 0.12), 0 0 0 1px rgba(16, 185, 129, 0.18);
+  }
+
   .oxy-input {
     @apply w-full rounded-xl bg-slate-50 dark:bg-navy-950/70 border border-slate-300 dark:border-slate-700/80
            px-3.5 py-2.5 text-sm text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500
-           focus:outline-none focus:ring-2 focus:ring-emerald-500/50 focus:border-emerald-500 transition-all;
+           focus:outline-none focus:ring-2 focus:ring-emerald-500/50 focus:border-emerald-500;
+    transition:
+      border-color var(--oxy-fast) var(--oxy-ease),
+      box-shadow var(--oxy-fast) var(--oxy-ease),
+      background-color var(--oxy-fast) var(--oxy-ease);
   }
 
   .oxy-label {
@@ -46,31 +81,100 @@
   .oxy-btn-primary {
     @apply inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-500 hover:bg-emerald-400
            active:bg-emerald-600 text-emerald-950 font-semibold text-sm px-4 py-2.5
-           shadow-glow transition-all duration-150 disabled:opacity-50 disabled:cursor-not-allowed;
+           shadow-glow disabled:opacity-50 disabled:cursor-not-allowed;
+    transition:
+      transform var(--oxy-fast) var(--oxy-ease),
+      background-color var(--oxy-fast) var(--oxy-ease),
+      box-shadow var(--oxy-normal) var(--oxy-ease);
+  }
+
+  .oxy-btn-primary:hover:not(:disabled) {
+    transform: translateY(-1px);
+    box-shadow: 0 0 28px -4px rgba(16, 185, 129, 0.45);
+  }
+
+  .oxy-btn-primary:active:not(:disabled) {
+    transform: translateY(0) scale(0.985);
   }
 
   .oxy-btn-secondary {
     @apply inline-flex items-center justify-center gap-2 rounded-xl bg-slate-100 hover:bg-slate-200
            dark:bg-navy-800 dark:hover:bg-navy-700 text-slate-800 dark:text-slate-100
            border border-slate-200 dark:border-slate-700/80 font-medium text-sm px-4 py-2.5
-           transition-all duration-150 disabled:opacity-50 disabled:cursor-not-allowed;
+           disabled:opacity-50 disabled:cursor-not-allowed;
+    transition:
+      transform var(--oxy-fast) var(--oxy-ease),
+      background-color var(--oxy-fast) var(--oxy-ease),
+      border-color var(--oxy-fast) var(--oxy-ease),
+      color var(--oxy-fast) var(--oxy-ease);
+  }
+
+  .oxy-btn-secondary:hover:not(:disabled) {
+    transform: translateY(-1px);
+  }
+
+  .oxy-btn-secondary:active:not(:disabled) {
+    transform: translateY(0) scale(0.985);
   }
 
   .oxy-btn-danger {
     @apply inline-flex items-center justify-center gap-2 rounded-xl bg-rose-500/15 hover:bg-rose-500
            text-rose-600 dark:text-rose-400 hover:text-white border border-rose-500/30
-           font-semibold text-sm px-4 py-2.5 transition-all duration-150 disabled:opacity-50;
+           font-semibold text-sm px-4 py-2.5 disabled:opacity-50;
+    transition:
+      transform var(--oxy-fast) var(--oxy-ease),
+      background-color var(--oxy-fast) var(--oxy-ease),
+      border-color var(--oxy-fast) var(--oxy-ease),
+      color var(--oxy-fast) var(--oxy-ease);
+  }
+
+  .oxy-btn-danger:hover:not(:disabled) {
+    transform: translateY(-1px);
+  }
+
+  .oxy-btn-danger:active:not(:disabled) {
+    transform: translateY(0) scale(0.985);
   }
 
   .oxy-nav-link {
-    @apply flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium
+    @apply relative flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium
            text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-navy-800/80
-           hover:text-slate-900 dark:hover:text-white transition-all duration-150;
+           hover:text-slate-900 dark:hover:text-white border border-transparent;
+    transition:
+      background-color var(--oxy-fast) var(--oxy-ease),
+      color var(--oxy-fast) var(--oxy-ease),
+      border-color var(--oxy-fast) var(--oxy-ease),
+      transform var(--oxy-fast) var(--oxy-ease);
+  }
+
+  .oxy-nav-link:hover {
+    transform: translateX(2px);
+  }
+
+  .oxy-nav-link svg,
+  .oxy-nav-link i {
+    transition: transform var(--oxy-fast) var(--oxy-ease);
+  }
+
+  .oxy-nav-link:hover svg {
+    transform: scale(1.06);
   }
 
   .oxy-nav-link.active {
     @apply bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 font-semibold
-           border border-emerald-500/25;
+           border-emerald-500/25;
+  }
+
+  .oxy-nav-link.active::before {
+    content: '';
+    position: absolute;
+    left: 0;
+    top: 22%;
+    bottom: 22%;
+    width: 3px;
+    border-radius: 9999px;
+    background-color: #10b981;
+    animation: oxyFadeIn 220ms var(--oxy-ease) both;
   }
 
   .oxy-badge-income {
@@ -89,12 +193,47 @@
 
   .oxy-modal-backdrop {
     @apply fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4;
+    animation: oxyFadeIn 180ms var(--oxy-ease) both;
   }
 
   .oxy-modal-panel {
     @apply bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 rounded-2xl
            shadow-2xl w-full max-h-[90vh] overflow-y-auto;
+    animation: oxyModalIn 230ms var(--oxy-ease) both;
+    transform-origin: center;
   }
+
+  .oxy-modal-backdrop.oxy-closing {
+    animation: oxyFadeOut 150ms var(--oxy-ease) both;
+  }
+
+  .oxy-modal-backdrop.oxy-closing .oxy-modal-panel {
+    animation: oxyModalOut 150ms var(--oxy-ease) both;
+  }
+}
+
+#oxy-sidebar {
+  transition: transform 220ms var(--oxy-ease), background-color 200ms var(--oxy-ease);
+}
+
+#oxy-mobile-overlay {
+  transition: opacity 200ms var(--oxy-ease);
+}
+
+#oxy-notif-panel:not(.hidden) {
+  animation: oxyDropdownIn 160ms var(--oxy-ease) both;
+  transform-origin: top right;
+}
+
+#custom-range-bar:not(.hidden),
+#csv-wizard-steps:not(.hidden),
+#csv-import-result:not(.hidden),
+#pdf-password-box:not(.hidden),
+#panel-upload-file:not(.hidden),
+#panel-paste-text:not(.hidden),
+#budget-warnings-banner:not(.hidden),
+#auth-alert:not(.hidden) {
+  animation: oxyFadeSlideIn 180ms var(--oxy-ease) both;
 }
 
 .auth-bg {
@@ -106,4 +245,77 @@
 .table-scroll {
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
+}
+
+@keyframes oxyFadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes oxyFadeOut {
+  from { opacity: 1; }
+  to { opacity: 0; }
+}
+
+@keyframes oxyFadeSlideIn {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes oxyModalIn {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.975);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes oxyModalOut {
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(6px) scale(0.985);
+  }
+}
+
+@keyframes oxyDropdownIn {
+  from {
+    opacity: 0;
+    transform: translateY(-6px) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+
+  .oxy-card-hover:hover,
+  .oxy-btn-primary:hover,
+  .oxy-btn-secondary:hover,
+  .oxy-btn-danger:hover,
+  .oxy-nav-link:hover {
+    transform: none !important;
+  }
 }

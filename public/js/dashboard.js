@@ -401,11 +401,11 @@
     document.getElementById('quick-type').value = 'expense';
     document.getElementById('quick-date').value = app.todayISO();
     populateQuickCategories('expense');
-    modal.classList.remove('hidden');
+    app.openModal(modal);
   }
 
   function closeQuickAddModal() {
-    document.getElementById('quick-add-modal')?.classList.add('hidden');
+    app.closeModal('quick-add-modal');
   }
 
   document.addEventListener('DOMContentLoaded', async () => {

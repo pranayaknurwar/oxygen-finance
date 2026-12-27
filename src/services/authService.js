@@ -31,7 +31,7 @@ async function registerUser({ name, email, password }) {
   const db = getDb();
   const normalizedEmail = email.trim().toLowerCase();
 
-  const existing = await db.get('SELECT id FROM users WHERE email = ?', [normalizedEmail]);
+  const existing = await db.get('SELECT id FROM users WHERE LOWER(email) = ?', [normalizedEmail]);
   if (existing) {
     throw new AppError('An account with this email already exists.', 409, 'EMAIL_EXISTS');
   }
@@ -62,11 +62,17 @@ async function authenticateUser({ email, password }) {
   const normalizedEmail = email.trim().toLowerCase();
 
   const row = await db.get(
-    'SELECT id, name, email, password_hash, currency, theme, date_format, created_at, updated_at FROM users WHERE email = ?',
+    'SELECT id, name, email, password_hash, currency, theme, date_format, created_at, updated_at FROM users WHERE LOWER(email) = ?',
     [normalizedEmail]
   );
 
   if (!row) {
+    if (config.IS_VERCEL && !config.IS_REMOTE_DB) {
+      console.warn(
+        '[OXYGEN][AUTH] Login lookup missed on Vercel ephemeral /tmp SQLite. ' +
+        'Configure TURSO_DATABASE_URL and TURSO_AUTH_TOKEN for persistent user accounts.'
+      );
+    }
     await bcrypt.compare(password, '$2a$10$CwTycUXWue0Thq9StjUM0uJ8uP2rI2qX8W0n9X0p3gE8d6hH9zZ2.');
     throw new AppError('Invalid email or password.', 401, 'INVALID_CREDENTIALS');
   }
