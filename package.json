@@ -7,6 +7,7 @@
     "start": "node server.js",
     "dev": "node --watch server.js",
     "db:init": "node scripts/init-db.js",
+    "db:migrate:turso": "node scripts/migrate-to-turso.js",
     "build:css": "tailwindcss -i ./public/css/input.css -o ./public/css/style.css --minify",
     "vercel-build": "npm run build:css",
     "watch:css": "tailwindcss -i ./public/css/input.css -o ./public/css/style.css --watch",
