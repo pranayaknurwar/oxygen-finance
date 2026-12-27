@@ -1,14 +1,14 @@
 const { resolveDateRange } = require('../utils/dates');
 const financeService = require('../services/financeService');
 
-function getSummary(req, res, next) {
+async function getSummary(req, res, next) {
   try {
     const { period, startDate, endDate } = resolveDateRange(
       req.query.period || 'this_month',
       req.query.start_date,
       req.query.end_date
     );
-    const summary = financeService.getDashboardSummary(req.user.id, startDate, endDate);
+    const summary = await financeService.getDashboardSummary(req.user.id, startDate, endDate);
     return res.json({
       success: true,
       period,
@@ -19,14 +19,14 @@ function getSummary(req, res, next) {
   }
 }
 
-function getCharts(req, res, next) {
+async function getCharts(req, res, next) {
   try {
     const { period, startDate, endDate } = resolveDateRange(
       req.query.period || 'this_month',
       req.query.start_date,
       req.query.end_date
     );
-    const charts = financeService.getDashboardCharts(req.user.id, startDate, endDate);
+    const charts = await financeService.getDashboardCharts(req.user.id, startDate, endDate);
     return res.json({
       success: true,
       period,
@@ -38,9 +38,9 @@ function getCharts(req, res, next) {
   }
 }
 
-function getNotifications(req, res, next) {
+async function getNotifications(req, res, next) {
   try {
-    const notifications = financeService.getRealNotifications(req.user.id);
+    const notifications = await financeService.getRealNotifications(req.user.id);
     return res.json({
       success: true,
       data: notifications

@@ -4,7 +4,7 @@ const { getMonthBounds } = require('../utils/dates');
 const { getBudgetStatus } = require('../services/financeService');
 const { AppError } = require('../utils/errors');
 
-function listBudgets(req, res, next) {
+async function listBudgets(req, res, next) {
   try {
     const db = getDb();
     const now = new Date();
@@ -20,46 +20,45 @@ function listBudgets(req, res, next) {
 
     const { startDate, endDate } = getMonthBounds(year, month);
 
-    const rows = db
-      .prepare(
-        `SELECT
-           b.id,
-           b.user_id,
-           b.category_id,
-           COALESCE(c.name, 'Overall Monthly Budget') AS category_name,
-           COALESCE(c.icon, 'wallet') AS category_icon,
-           b.amount AS budget_amount,
-           b.month,
-           b.year,
-           b.created_at,
-           b.updated_at,
-           COALESCE((
-             SELECT SUM(t.amount)
-             FROM transactions t
-             WHERE t.user_id = b.user_id
-               AND t.type = 'expense'
-               AND t.transaction_date BETWEEN ? AND ?
-               AND (b.category_id IS NULL OR t.category_id = b.category_id)
-           ), 0) AS spent_amount
-         FROM budgets b
-         LEFT JOIN categories c ON c.id = b.category_id
-         WHERE b.user_id = ? AND b.month = ? AND b.year = ?
-         ORDER BY b.category_id IS NOT NULL ASC, category_name ASC`
-      )
-      .all(startDate, endDate, req.user.id, month, year)
-      .map((row) => ({
-        ...row,
-        remaining_amount: row.budget_amount - row.spent_amount,
-        ...getBudgetStatus(row.spent_amount, row.budget_amount)
-      }));
+    const rowsRaw = await db.all(
+      `SELECT
+         b.id,
+         b.user_id,
+         b.category_id,
+         COALESCE(c.name, 'Overall Monthly Budget') AS category_name,
+         COALESCE(c.icon, 'wallet') AS category_icon,
+         b.amount AS budget_amount,
+         b.month,
+         b.year,
+         b.created_at,
+         b.updated_at,
+         COALESCE((
+           SELECT SUM(t.amount)
+           FROM transactions t
+           WHERE t.user_id = b.user_id
+             AND t.type = 'expense'
+             AND t.transaction_date BETWEEN ? AND ?
+             AND (b.category_id IS NULL OR t.category_id = b.category_id)
+         ), 0) AS spent_amount
+       FROM budgets b
+       LEFT JOIN categories c ON c.id = b.category_id
+       WHERE b.user_id = ? AND b.month = ? AND b.year = ?
+       ORDER BY b.category_id IS NOT NULL ASC, category_name ASC`,
+      [startDate, endDate, req.user.id, month, year]
+    );
 
-    const totalActualExpenses = db
-      .prepare(
-        `SELECT COALESCE(SUM(amount), 0) AS total
-         FROM transactions
-         WHERE user_id = ? AND type = 'expense' AND transaction_date BETWEEN ? AND ?`
-      )
-      .get(req.user.id, startDate, endDate).total;
+    const rows = rowsRaw.map((row) => ({
+      ...row,
+      remaining_amount: row.budget_amount - row.spent_amount,
+      ...getBudgetStatus(row.spent_amount, row.budget_amount)
+    }));
+
+    const totalActualExpenses = (await db.get(
+      `SELECT COALESCE(SUM(amount), 0) AS total
+       FROM transactions
+       WHERE user_id = ? AND type = 'expense' AND transaction_date BETWEEN ? AND ?`,
+      [req.user.id, startDate, endDate]
+    )).total;
 
     const overallBudget = rows.find((r) => r.category_id === null) || null;
     const categoryBudgets = rows.filter((r) => r.category_id !== null);
@@ -89,7 +88,7 @@ function listBudgets(req, res, next) {
   }
 }
 
-function createBudget(req, res, next) {
+async function createBudget(req, res, next) {
   try {
     const db = getDb();
     const amountMinor = parseAmountToMinor(req.body.amount);
@@ -116,21 +115,24 @@ function createBudget(req, res, next) {
       if (!Number.isInteger(categoryId) || categoryId <= 0) {
         throw new AppError('Invalid category ID.', 400, 'VALIDATION_ERROR');
       }
-      const cat = db
-        .prepare("SELECT id FROM categories WHERE id = ? AND user_id = ? AND type = 'expense'")
-        .get(categoryId, req.user.id);
+      const cat = await db.get(
+        "SELECT id FROM categories WHERE id = ? AND user_id = ? AND type = 'expense'",
+        [categoryId, req.user.id]
+      );
       if (!cat) {
         throw new AppError('Budgets can only be assigned to your expense categories.', 400, 'INVALID_CATEGORY');
       }
     }
 
     const existing = categoryId === null
-      ? db
-          .prepare('SELECT id FROM budgets WHERE user_id = ? AND category_id IS NULL AND month = ? AND year = ?')
-          .get(req.user.id, month, year)
-      : db
-          .prepare('SELECT id FROM budgets WHERE user_id = ? AND category_id = ? AND month = ? AND year = ?')
-          .get(req.user.id, categoryId, month, year);
+      ? await db.get(
+          'SELECT id FROM budgets WHERE user_id = ? AND category_id IS NULL AND month = ? AND year = ?',
+          [req.user.id, month, year]
+        )
+      : await db.get(
+          'SELECT id FROM budgets WHERE user_id = ? AND category_id = ? AND month = ? AND year = ?',
+          [req.user.id, categoryId, month, year]
+        );
 
     if (existing) {
       throw new AppError(
@@ -142,12 +144,11 @@ function createBudget(req, res, next) {
       );
     }
 
-    const info = db
-      .prepare(
-        `INSERT INTO budgets (user_id, category_id, amount, month, year)
-         VALUES (?, ?, ?, ?, ?)`
-      )
-      .run(req.user.id, categoryId, amountMinor, month, year);
+    const info = await db.run(
+      `INSERT INTO budgets (user_id, category_id, amount, month, year)
+       VALUES (?, ?, ?, ?, ?)`,
+      [req.user.id, categoryId, amountMinor, month, year]
+    );
 
     return res.status(201).json({
       success: true,
@@ -159,7 +160,7 @@ function createBudget(req, res, next) {
   }
 }
 
-function updateBudget(req, res, next) {
+async function updateBudget(req, res, next) {
   try {
     const id = Number.parseInt(req.params.id, 10);
     if (!Number.isInteger(id) || id <= 0) {
@@ -167,9 +168,10 @@ function updateBudget(req, res, next) {
     }
 
     const db = getDb();
-    const existing = db
-      .prepare('SELECT id, category_id, month, year FROM budgets WHERE id = ? AND user_id = ?')
-      .get(id, req.user.id);
+    const existing = await db.get(
+      'SELECT id, category_id, month, year FROM budgets WHERE id = ? AND user_id = ?',
+      [id, req.user.id]
+    );
     if (!existing) {
       throw new AppError('Budget not found.', 404, 'NOT_FOUND');
     }
@@ -179,9 +181,10 @@ function updateBudget(req, res, next) {
       throw new AppError('Budget amount must be a positive number.', 400, 'VALIDATION_ERROR');
     }
 
-    db.prepare(
-      "UPDATE budgets SET amount = ?, updated_at = datetime('now') WHERE id = ? AND user_id = ?"
-    ).run(amountMinor, id, req.user.id);
+    await db.run(
+      "UPDATE budgets SET amount = ?, updated_at = datetime('now') WHERE id = ? AND user_id = ?",
+      [amountMinor, id, req.user.id]
+    );
 
     return res.json({
       success: true,
@@ -193,7 +196,7 @@ function updateBudget(req, res, next) {
   }
 }
 
-function deleteBudget(req, res, next) {
+async function deleteBudget(req, res, next) {
   try {
     const id = Number.parseInt(req.params.id, 10);
     if (!Number.isInteger(id) || id <= 0) {
@@ -201,9 +204,10 @@ function deleteBudget(req, res, next) {
     }
 
     const db = getDb();
-    const result = db
-      .prepare('DELETE FROM budgets WHERE id = ? AND user_id = ?')
-      .run(id, req.user.id);
+    const result = await db.run(
+      'DELETE FROM budgets WHERE id = ? AND user_id = ?',
+      [id, req.user.id]
+    );
 
     if (result.changes === 0) {
       throw new AppError('Budget not found.', 404, 'NOT_FOUND');

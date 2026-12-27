@@ -14,31 +14,29 @@ function getMonthLabels() {
   return ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 }
 
-function getDashboardSummary(userId, startDate, endDate) {
+async function getDashboardSummary(userId, startDate, endDate) {
   const db = getDb();
 
-  const allTime = db
-    .prepare(
-      `SELECT
-         COALESCE(SUM(CASE WHEN type = 'income' THEN amount ELSE 0 END), 0) AS total_income,
-         COALESCE(SUM(CASE WHEN type = 'expense' THEN amount ELSE 0 END), 0) AS total_expense
-       FROM transactions
-       WHERE user_id = ?`
-    )
-    .get(userId);
+  const allTime = await db.get(
+    `SELECT
+       COALESCE(SUM(CASE WHEN type = 'income' THEN amount ELSE 0 END), 0) AS total_income,
+       COALESCE(SUM(CASE WHEN type = 'expense' THEN amount ELSE 0 END), 0) AS total_expense
+     FROM transactions
+     WHERE user_id = ?`,
+    [userId]
+  );
 
   const totalBalance = allTime.total_income - allTime.total_expense;
 
-  const periodTotals = db
-    .prepare(
-      `SELECT
-         COALESCE(SUM(CASE WHEN type = 'income' THEN amount ELSE 0 END), 0) AS income,
-         COALESCE(SUM(CASE WHEN type = 'expense' THEN amount ELSE 0 END), 0) AS expense,
-         COUNT(*) AS count
-       FROM transactions
-       WHERE user_id = ? AND transaction_date BETWEEN ? AND ?`
-    )
-    .get(userId, startDate, endDate);
+  const periodTotals = await db.get(
+    `SELECT
+       COALESCE(SUM(CASE WHEN type = 'income' THEN amount ELSE 0 END), 0) AS income,
+       COALESCE(SUM(CASE WHEN type = 'expense' THEN amount ELSE 0 END), 0) AS expense,
+       COUNT(*) AS count
+     FROM transactions
+     WHERE user_id = ? AND transaction_date BETWEEN ? AND ?`,
+    [userId, startDate, endDate]
+  );
 
   const netSavings = periodTotals.income - periodTotals.expense;
   const savingsRate =
@@ -52,28 +50,25 @@ function getDashboardSummary(userId, startDate, endDate) {
   const budgetMonth = refDate.getMonth() + 1;
   const monthBounds = getMonthBounds(budgetYear, budgetMonth);
 
-  const overallBudgetRow = db
-    .prepare(
-      `SELECT id, amount FROM budgets
-       WHERE user_id = ? AND category_id IS NULL AND month = ? AND year = ?`
-    )
-    .get(userId, budgetMonth, budgetYear);
+  const overallBudgetRow = await db.get(
+    `SELECT id, amount FROM budgets
+     WHERE user_id = ? AND category_id IS NULL AND month = ? AND year = ?`,
+    [userId, budgetMonth, budgetYear]
+  );
 
-  const categoryBudgetSum = db
-    .prepare(
-      `SELECT COALESCE(SUM(amount), 0) AS total
-       FROM budgets
-       WHERE user_id = ? AND category_id IS NOT NULL AND month = ? AND year = ?`
-    )
-    .get(userId, budgetMonth, budgetYear).total;
+  const categoryBudgetSum = (await db.get(
+    `SELECT COALESCE(SUM(amount), 0) AS total
+     FROM budgets
+     WHERE user_id = ? AND category_id IS NOT NULL AND month = ? AND year = ?`,
+    [userId, budgetMonth, budgetYear]
+  )).total;
 
-  const monthExpense = db
-    .prepare(
-      `SELECT COALESCE(SUM(amount), 0) AS total
-       FROM transactions
-       WHERE user_id = ? AND type = 'expense' AND transaction_date BETWEEN ? AND ?`
-    )
-    .get(userId, monthBounds.startDate, monthBounds.endDate).total;
+  const monthExpense = (await db.get(
+    `SELECT COALESCE(SUM(amount), 0) AS total
+     FROM transactions
+     WHERE user_id = ? AND type = 'expense' AND transaction_date BETWEEN ? AND ?`,
+    [userId, monthBounds.startDate, monthBounds.endDate]
+  )).total;
 
   const activeBudgetAmount = overallBudgetRow
     ? overallBudgetRow.amount
@@ -81,63 +76,61 @@ function getDashboardSummary(userId, startDate, endDate) {
 
   const budgetState = getBudgetStatus(monthExpense, activeBudgetAmount);
 
-  const categoryBudgets = db
-    .prepare(
-      `SELECT
-         b.id,
-         b.category_id,
-         c.name AS category_name,
-         c.icon AS category_icon,
-         b.amount AS budget_amount,
-         COALESCE((
-           SELECT SUM(t.amount)
-           FROM transactions t
-           WHERE t.user_id = b.user_id
-             AND t.category_id = b.category_id
-             AND t.type = 'expense'
-             AND t.transaction_date BETWEEN ? AND ?
-         ), 0) AS spent_amount
-       FROM budgets b
-       JOIN categories c ON c.id = b.category_id
-       WHERE b.user_id = ? AND b.month = ? AND b.year = ? AND b.category_id IS NOT NULL
-       ORDER BY b.amount DESC`
-    )
-    .all(monthBounds.startDate, monthBounds.endDate, userId, budgetMonth, budgetYear)
-    .map((row) => ({
-      ...row,
-      remaining_amount: row.budget_amount - row.spent_amount,
-      ...getBudgetStatus(row.spent_amount, row.budget_amount)
-    }));
+  const categoryBudgetsRaw = await db.all(
+    `SELECT
+       b.id,
+       b.category_id,
+       c.name AS category_name,
+       c.icon AS category_icon,
+       b.amount AS budget_amount,
+       COALESCE((
+         SELECT SUM(t.amount)
+         FROM transactions t
+         WHERE t.user_id = b.user_id
+           AND t.category_id = b.category_id
+           AND t.type = 'expense'
+           AND t.transaction_date BETWEEN ? AND ?
+       ), 0) AS spent_amount
+     FROM budgets b
+     JOIN categories c ON c.id = b.category_id
+     WHERE b.user_id = ? AND b.month = ? AND b.year = ? AND b.category_id IS NOT NULL
+     ORDER BY b.amount DESC`,
+    [monthBounds.startDate, monthBounds.endDate, userId, budgetMonth, budgetYear]
+  );
 
-  const recentTransactions = db
-    .prepare(
-      `SELECT
-         t.id, t.title, t.amount, t.type, t.category_id,
-         COALESCE(c.name, 'Uncategorized') AS category_name,
-         COALESCE(c.icon, 'tag') AS category_icon,
-         t.transaction_date, t.description, t.notes, t.created_at
-       FROM transactions t
-       LEFT JOIN categories c ON c.id = t.category_id
-       WHERE t.user_id = ? AND t.transaction_date BETWEEN ? AND ?
-       ORDER BY t.transaction_date DESC, t.id DESC
-       LIMIT 8`
-    )
-    .all(userId, startDate, endDate);
+  const categoryBudgets = categoryBudgetsRaw.map((row) => ({
+    ...row,
+    remaining_amount: row.budget_amount - row.spent_amount,
+    ...getBudgetStatus(row.spent_amount, row.budget_amount)
+  }));
 
-  const topCategory = db
-    .prepare(
-      `SELECT
-         COALESCE(c.name, 'Uncategorized') AS name,
-         COALESCE(c.icon, 'tag') AS icon,
-         SUM(t.amount) AS total
-       FROM transactions t
-       LEFT JOIN categories c ON c.id = t.category_id
-       WHERE t.user_id = ? AND t.type = 'expense' AND t.transaction_date BETWEEN ? AND ?
-       GROUP BY t.category_id
-       ORDER BY total DESC
-       LIMIT 1`
-    )
-    .get(userId, startDate, endDate);
+  const recentTransactions = await db.all(
+    `SELECT
+       t.id, t.title, t.amount, t.type, t.category_id,
+       COALESCE(c.name, 'Uncategorized') AS category_name,
+       COALESCE(c.icon, 'tag') AS category_icon,
+       t.transaction_date, t.description, t.notes, t.created_at
+     FROM transactions t
+     LEFT JOIN categories c ON c.id = t.category_id
+     WHERE t.user_id = ? AND t.transaction_date BETWEEN ? AND ?
+     ORDER BY t.transaction_date DESC, t.id DESC
+     LIMIT 8`,
+    [userId, startDate, endDate]
+  );
+
+  const topCategory = await db.get(
+    `SELECT
+       COALESCE(c.name, 'Uncategorized') AS name,
+       COALESCE(c.icon, 'tag') AS icon,
+       SUM(t.amount) AS total
+     FROM transactions t
+     LEFT JOIN categories c ON c.id = t.category_id
+     WHERE t.user_id = ? AND t.type = 'expense' AND t.transaction_date BETWEEN ? AND ?
+     GROUP BY t.category_id
+     ORDER BY total DESC
+     LIMIT 1`,
+    [userId, startDate, endDate]
+  );
 
   const insights = [];
   if (periodTotals.count === 0) {
@@ -222,7 +215,7 @@ function getDashboardSummary(userId, startDate, endDate) {
   };
 }
 
-function getRealNotifications(userId) {
+async function getRealNotifications(userId) {
   const db = getDb();
   const now = new Date();
   const month = now.getMonth() + 1;
@@ -230,26 +223,25 @@ function getRealNotifications(userId) {
   const { startDate, endDate } = getMonthBounds(year, month);
   const notifications = [];
 
-  const budgets = db
-    .prepare(
-      `SELECT
-         b.id,
-         b.category_id,
-         COALESCE(c.name, 'Overall Monthly Budget') AS label,
-         b.amount AS budget_amount,
-         COALESCE((
-           SELECT SUM(t.amount)
-           FROM transactions t
-           WHERE t.user_id = b.user_id
-             AND t.type = 'expense'
-             AND t.transaction_date BETWEEN ? AND ?
-             AND (b.category_id IS NULL OR t.category_id = b.category_id)
-         ), 0) AS spent_amount
-       FROM budgets b
-       LEFT JOIN categories c ON c.id = b.category_id
-       WHERE b.user_id = ? AND b.month = ? AND b.year = ?`
-    )
-    .all(startDate, endDate, userId, month, year);
+  const budgets = await db.all(
+    `SELECT
+       b.id,
+       b.category_id,
+       COALESCE(c.name, 'Overall Monthly Budget') AS label,
+       b.amount AS budget_amount,
+       COALESCE((
+         SELECT SUM(t.amount)
+         FROM transactions t
+         WHERE t.user_id = b.user_id
+           AND t.type = 'expense'
+           AND t.transaction_date BETWEEN ? AND ?
+           AND (b.category_id IS NULL OR t.category_id = b.category_id)
+       ), 0) AS spent_amount
+     FROM budgets b
+     LEFT JOIN categories c ON c.id = b.category_id
+     WHERE b.user_id = ? AND b.month = ? AND b.year = ?`,
+    [startDate, endDate, userId, month, year]
+  );
 
   for (const b of budgets) {
     const status = getBudgetStatus(b.spent_amount, b.budget_amount);
@@ -272,15 +264,14 @@ function getRealNotifications(userId) {
     }
   }
 
-  const recentImports = db
-    .prepare(
-      `SELECT id, filename, imported_rows, failed_rows, status, created_at
-       FROM import_history
-       WHERE user_id = ?
-       ORDER BY created_at DESC, id DESC
-       LIMIT 3`
-    )
-    .all(userId);
+  const recentImports = await db.all(
+    `SELECT id, filename, imported_rows, failed_rows, status, created_at
+     FROM import_history
+     WHERE user_id = ?
+     ORDER BY created_at DESC, id DESC
+     LIMIT 3`,
+    [userId]
+  );
 
   for (const imp of recentImports) {
     notifications.push({
@@ -295,17 +286,15 @@ function getRealNotifications(userId) {
   return notifications;
 }
 
-function getDashboardCharts(userId, startDate, endDate) {
+async function getDashboardCharts(userId, startDate, endDate) {
   const db = getDb();
   const isAllTime = startDate === '1900-01-01' && endDate === '2100-12-31';
   const days = isAllTime ? 365 : getDaysBetweenInclusive(startDate, endDate);
 
   const groupByMonth = isAllTime || days > 62;
 
-  let trendRows;
-  if (groupByMonth) {
-    trendRows = db
-      .prepare(
+  const trendRows = groupByMonth
+    ? await db.all(
         `SELECT
            strftime('%Y-%m', transaction_date) AS bucket,
            COALESCE(SUM(CASE WHEN type = 'income' THEN amount ELSE 0 END), 0) AS income,
@@ -313,12 +302,10 @@ function getDashboardCharts(userId, startDate, endDate) {
          FROM transactions
          WHERE user_id = ? AND transaction_date BETWEEN ? AND ?
          GROUP BY bucket
-         ORDER BY bucket ASC`
+         ORDER BY bucket ASC`,
+        [userId, startDate, endDate]
       )
-      .all(userId, startDate, endDate);
-  } else {
-    trendRows = db
-      .prepare(
+    : await db.all(
         `SELECT
            transaction_date AS bucket,
            COALESCE(SUM(CASE WHEN type = 'income' THEN amount ELSE 0 END), 0) AS income,
@@ -326,35 +313,32 @@ function getDashboardCharts(userId, startDate, endDate) {
          FROM transactions
          WHERE user_id = ? AND transaction_date BETWEEN ? AND ?
          GROUP BY bucket
-         ORDER BY bucket ASC`
-      )
-      .all(userId, startDate, endDate);
-  }
+         ORDER BY bucket ASC`,
+        [userId, startDate, endDate]
+      );
 
-  const categoryRows = db
-    .prepare(
-      `SELECT
-         COALESCE(c.name, 'Uncategorized') AS name,
-         COALESCE(c.icon, 'tag') AS icon,
-         SUM(t.amount) AS total,
-         COUNT(*) AS count
-       FROM transactions t
-       LEFT JOIN categories c ON c.id = t.category_id
-       WHERE t.user_id = ? AND t.type = 'expense' AND t.transaction_date BETWEEN ? AND ?
-       GROUP BY t.category_id
-       ORDER BY total DESC`
-    )
-    .all(userId, startDate, endDate);
+  const categoryRows = await db.all(
+    `SELECT
+       COALESCE(c.name, 'Uncategorized') AS name,
+       COALESCE(c.icon, 'tag') AS icon,
+       SUM(t.amount) AS total,
+       COUNT(*) AS count
+     FROM transactions t
+     LEFT JOIN categories c ON c.id = t.category_id
+     WHERE t.user_id = ? AND t.type = 'expense' AND t.transaction_date BETWEEN ? AND ?
+     GROUP BY t.category_id
+     ORDER BY total DESC`,
+    [userId, startDate, endDate]
+  );
 
-  const incomeVsExpenseTotals = db
-    .prepare(
-      `SELECT
-         COALESCE(SUM(CASE WHEN type = 'income' THEN amount ELSE 0 END), 0) AS income,
-         COALESCE(SUM(CASE WHEN type = 'expense' THEN amount ELSE 0 END), 0) AS expense
-       FROM transactions
-       WHERE user_id = ? AND transaction_date BETWEEN ? AND ?`
-    )
-    .get(userId, startDate, endDate);
+  const incomeVsExpenseTotals = await db.get(
+    `SELECT
+       COALESCE(SUM(CASE WHEN type = 'income' THEN amount ELSE 0 END), 0) AS income,
+       COALESCE(SUM(CASE WHEN type = 'expense' THEN amount ELSE 0 END), 0) AS expense
+     FROM transactions
+     WHERE user_id = ? AND transaction_date BETWEEN ? AND ?`,
+    [userId, startDate, endDate]
+  );
 
   return {
     granularity: groupByMonth ? 'month' : 'day',
@@ -364,7 +348,7 @@ function getDashboardCharts(userId, startDate, endDate) {
   };
 }
 
-function getMonthlyAnalytics(userId, { year, month = null, startDate = null, endDate = null, categoryId = null, type = null }) {
+async function getMonthlyAnalytics(userId, { year, month = null, startDate = null, endDate = null, categoryId = null, type = null }) {
   const db = getDb();
   const labels = getMonthLabels();
 
@@ -386,19 +370,18 @@ function getMonthlyAnalytics(userId, { year, month = null, startDate = null, end
 
   const whereSql = whereClauses.join(' AND ');
 
-  const monthlyDbRows = db
-    .prepare(
-      `SELECT
-         CAST(strftime('%m', t.transaction_date) AS INTEGER) AS m,
-         COALESCE(SUM(CASE WHEN t.type = 'income' THEN t.amount ELSE 0 END), 0) AS income,
-         COALESCE(SUM(CASE WHEN t.type = 'expense' THEN t.amount ELSE 0 END), 0) AS expense,
-         COUNT(*) AS count
-       FROM transactions t
-       WHERE ${whereSql}
-       GROUP BY m
-       ORDER BY m ASC`
-    )
-    .all(...params);
+  const monthlyDbRows = await db.all(
+    `SELECT
+       CAST(strftime('%m', t.transaction_date) AS INTEGER) AS m,
+       COALESCE(SUM(CASE WHEN t.type = 'income' THEN t.amount ELSE 0 END), 0) AS income,
+       COALESCE(SUM(CASE WHEN t.type = 'expense' THEN t.amount ELSE 0 END), 0) AS expense,
+       COUNT(*) AS count
+     FROM transactions t
+     WHERE ${whereSql}
+     GROUP BY m
+     ORDER BY m ASC`,
+    params
+  );
 
   const byMonth = new Map(monthlyDbRows.map((r) => [r.m, r]));
 
@@ -415,16 +398,15 @@ function getMonthlyAnalytics(userId, { year, month = null, startDate = null, end
     };
   });
 
-  const summaryRow = db
-    .prepare(
-      `SELECT
-         COALESCE(SUM(CASE WHEN t.type = 'income' THEN t.amount ELSE 0 END), 0) AS total_income,
-         COALESCE(SUM(CASE WHEN t.type = 'expense' THEN t.amount ELSE 0 END), 0) AS total_expense,
-         COUNT(*) AS transaction_count
-       FROM transactions t
-       WHERE ${whereSql}`
-    )
-    .get(...params);
+  const summaryRow = await db.get(
+    `SELECT
+       COALESCE(SUM(CASE WHEN t.type = 'income' THEN t.amount ELSE 0 END), 0) AS total_income,
+       COALESCE(SUM(CASE WHEN t.type = 'expense' THEN t.amount ELSE 0 END), 0) AS total_expense,
+       COUNT(*) AS transaction_count
+     FROM transactions t
+     WHERE ${whereSql}`,
+    params
+  );
 
   const days = getDaysBetweenInclusive(rangeStart, rangeEnd);
   const averageDailySpending = Math.round(summaryRow.total_expense / days);
@@ -436,50 +418,49 @@ function getMonthlyAnalytics(userId, { year, month = null, startDate = null, end
     topCatParams.push(categoryId);
   }
   const highestSpendingCategory =
-    db
-      .prepare(
-        `SELECT
-           COALESCE(c.name, 'Uncategorized') AS name,
-           COALESCE(c.icon, 'tag') AS icon,
-           SUM(t.amount) AS total
-         FROM transactions t
-         LEFT JOIN categories c ON c.id = t.category_id
-         WHERE ${topCatWhere.join(' AND ')}
-         GROUP BY t.category_id
-         ORDER BY total DESC
-         LIMIT 1`
-      )
-      .get(...topCatParams) || null;
-
-  const budgetRows = db
-    .prepare(
+    (await db.get(
       `SELECT
-         b.id,
-         b.month,
-         b.year,
-         b.category_id,
-         COALESCE(c.name, 'Overall Monthly Budget') AS name,
-         b.amount AS budget_amount,
-         COALESCE((
-           SELECT SUM(t.amount)
-           FROM transactions t
-           WHERE t.user_id = b.user_id
-             AND t.type = 'expense'
-             AND CAST(strftime('%Y', t.transaction_date) AS INTEGER) = b.year
-             AND CAST(strftime('%m', t.transaction_date) AS INTEGER) = b.month
-             AND (b.category_id IS NULL OR t.category_id = b.category_id)
-         ), 0) AS spent_amount
-       FROM budgets b
-       LEFT JOIN categories c ON c.id = b.category_id
-       WHERE b.user_id = ? AND b.year = ? ${month ? 'AND b.month = ?' : ''}
-       ORDER BY b.month ASC, b.category_id IS NOT NULL ASC, name ASC`
-    )
-    .all(...(month ? [userId, effectiveYear, month] : [userId, effectiveYear]))
-    .map((b) => ({
-      ...b,
-      label: `${labels[b.month - 1]} - ${b.name}`,
-      ...getBudgetStatus(b.spent_amount, b.budget_amount)
-    }));
+         COALESCE(c.name, 'Uncategorized') AS name,
+         COALESCE(c.icon, 'tag') AS icon,
+         SUM(t.amount) AS total
+       FROM transactions t
+       LEFT JOIN categories c ON c.id = t.category_id
+       WHERE ${topCatWhere.join(' AND ')}
+       GROUP BY t.category_id
+       ORDER BY total DESC
+       LIMIT 1`,
+      topCatParams
+    )) || null;
+
+  const budgetRowsRaw = await db.all(
+    `SELECT
+       b.id,
+       b.month,
+       b.year,
+       b.category_id,
+       COALESCE(c.name, 'Overall Monthly Budget') AS name,
+       b.amount AS budget_amount,
+       COALESCE((
+         SELECT SUM(t.amount)
+         FROM transactions t
+         WHERE t.user_id = b.user_id
+           AND t.type = 'expense'
+           AND CAST(strftime('%Y', t.transaction_date) AS INTEGER) = b.year
+           AND CAST(strftime('%m', t.transaction_date) AS INTEGER) = b.month
+           AND (b.category_id IS NULL OR t.category_id = b.category_id)
+       ), 0) AS spent_amount
+     FROM budgets b
+     LEFT JOIN categories c ON c.id = b.category_id
+     WHERE b.user_id = ? AND b.year = ? ${month ? 'AND b.month = ?' : ''}
+     ORDER BY b.month ASC, b.category_id IS NOT NULL ASC, name ASC`,
+    month ? [userId, effectiveYear, month] : [userId, effectiveYear]
+  );
+
+  const budgetRows = budgetRowsRaw.map((b) => ({
+    ...b,
+    label: `${labels[b.month - 1]} - ${b.name}`,
+    ...getBudgetStatus(b.spent_amount, b.budget_amount)
+  }));
 
   return {
     year: effectiveYear,
@@ -498,24 +479,23 @@ function getMonthlyAnalytics(userId, { year, month = null, startDate = null, end
   };
 }
 
-function getCategoryAnalytics(userId, { startDate, endDate, type = 'expense' }) {
+async function getCategoryAnalytics(userId, { startDate, endDate, type = 'expense' }) {
   const db = getDb();
   const txType = type === 'income' ? 'income' : 'expense';
-  const rows = db
-    .prepare(
-      `SELECT
-         t.category_id,
-         COALESCE(c.name, 'Uncategorized') AS name,
-         COALESCE(c.icon, 'tag') AS icon,
-         SUM(t.amount) AS total,
-         COUNT(*) AS count
-       FROM transactions t
-       LEFT JOIN categories c ON c.id = t.category_id
-       WHERE t.user_id = ? AND t.type = ? AND t.transaction_date BETWEEN ? AND ?
-       GROUP BY t.category_id
-       ORDER BY total DESC`
-    )
-    .all(userId, txType, startDate, endDate);
+  const rows = await db.all(
+    `SELECT
+       t.category_id,
+       COALESCE(c.name, 'Uncategorized') AS name,
+       COALESCE(c.icon, 'tag') AS icon,
+       SUM(t.amount) AS total,
+       COUNT(*) AS count
+     FROM transactions t
+     LEFT JOIN categories c ON c.id = t.category_id
+     WHERE t.user_id = ? AND t.type = ? AND t.transaction_date BETWEEN ? AND ?
+     GROUP BY t.category_id
+     ORDER BY total DESC`,
+    [userId, txType, startDate, endDate]
+  );
 
   const grandTotal = rows.reduce((sum, r) => sum + r.total, 0);
   return {

@@ -1,16 +1,20 @@
 const { getUserById } = require('../services/authService');
 const { AppError } = require('../utils/errors');
 
-function attachUser(req, _res, next) {
-  if (req.session && req.session.userId) {
-    const user = getUserById(req.session.userId);
-    if (user) {
-      req.user = user;
-    } else {
-      req.session.destroy(() => {});
+async function attachUser(req, _res, next) {
+  try {
+    if (req.session && req.session.userId) {
+      const user = await getUserById(req.session.userId);
+      if (user) {
+        req.user = user;
+      } else {
+        req.session.destroy(() => {});
+      }
     }
+    return next();
+  } catch (err) {
+    return next(err);
   }
-  next();
 }
 
 function requireAuth(req, _res, next) {

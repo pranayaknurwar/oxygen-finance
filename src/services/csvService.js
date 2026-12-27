@@ -217,7 +217,7 @@ function computeBaseKey(userId, txDate, type, amountMinor, title, description) {
   ].join('|');
 }
 
-function validateAndPrepareRows({ userId, headers, rawRows, mapping, dateFormat = 'YYYY-MM-DD' }) {
+async function validateAndPrepareRows({ userId, headers, rawRows, mapping, dateFormat = 'YYYY-MM-DD' }) {
   const db = getDb();
   const headerIndex = new Map(headers.map((h, i) => [h, i]));
 
@@ -242,9 +242,10 @@ function validateAndPrepareRows({ userId, headers, rawRows, mapping, dateFormat 
     );
   }
 
-  const categories = db
-    .prepare('SELECT id, name, type FROM categories WHERE user_id = ?')
-    .all(userId);
+  const categories = await db.all(
+    'SELECT id, name, type FROM categories WHERE user_id = ?',
+    [userId]
+  );
   const categoryMap = new Map();
   const fallbackCategory = { expense: null, income: null };
 
@@ -256,11 +257,10 @@ function validateAndPrepareRows({ userId, headers, rawRows, mapping, dateFormat 
     }
   }
 
-  const existingRows = db
-    .prepare(
-      'SELECT transaction_date, type, amount, title, description, import_fingerprint FROM transactions WHERE user_id = ?'
-    )
-    .all(userId);
+  const existingRows = await db.all(
+    'SELECT transaction_date, type, amount, title, description, import_fingerprint FROM transactions WHERE user_id = ?',
+    [userId]
+  );
 
   const existingFingerprints = new Set();
   const existingBaseCounts = new Map();
@@ -543,7 +543,7 @@ function getSampleCsvTemplate() {
   return buildCsvString(headers, rows, false);
 }
 
-function commitCsvImport({
+async function commitCsvImport({
   userId,
   filename,
   totalRows,
@@ -558,78 +558,98 @@ function commitCsvImport({
     ? rowsToImport
     : [...rowsToImport, ...duplicateRows];
 
-  const getCategoryStmt = db.prepare(
-    'SELECT id FROM categories WHERE user_id = ? AND LOWER(name) = LOWER(?) AND type = ?'
+  // Resolve or create any new categories before the atomic transaction insert batch.
+  const existingCats = await db.all(
+    'SELECT id, name, type FROM categories WHERE user_id = ?',
+    [userId]
   );
-  const insertCategoryStmt = db.prepare(
-    'INSERT INTO categories (user_id, name, type, icon) VALUES (?, ?, ?, ?)'
-  );
-  const insertTxStmt = db.prepare(`
-    INSERT INTO transactions
-      (user_id, title, amount, type, category_id, transaction_date, description, notes, import_fingerprint)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-  `);
-  const insertHistoryStmt = db.prepare(`
-    INSERT INTO import_history
-      (user_id, filename, total_rows, imported_rows, skipped_rows, duplicate_rows, failed_rows, status, error_report_json)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-  `);
+  const catCache = new Map(existingCats.map((c) => [`${c.type}:${c.name.trim().toLowerCase()}`, c.id]));
 
-  const runImport = db.transaction(() => {
-    let importedCount = 0;
-    let skippedDuplicateCount = skipDuplicates ? duplicateRows.length : 0;
-
-    for (const row of candidateRows) {
-      let categoryId = row.category_id;
-
-      if (row.createCategory && row.raw_category) {
-        const existing = getCategoryStmt.get(userId, row.raw_category, row.type);
-        if (existing) {
-          categoryId = existing.id;
-        } else {
-          const created = insertCategoryStmt.run(
-            userId,
-            row.raw_category,
-            row.type,
-            row.type === 'income' ? 'coins' : 'tag'
-          );
-          categoryId = Number(created.lastInsertRowid);
-        }
-      }
-
-      const fpToStore = row.isDuplicate && !skipDuplicates ? null : row.fingerprint;
-
-      try {
-        insertTxStmt.run(
-          userId,
-          row.title,
-          row.amount,
-          row.type,
-          categoryId,
-          row.transaction_date,
-          row.description || '',
-          row.notes || '',
-          fpToStore
-        );
-        importedCount++;
-      } catch (err) {
-        if (err && err.code === 'SQLITE_CONSTRAINT_UNIQUE') {
-          skippedDuplicateCount++;
-        } else {
-          throw err; // triggers full transaction rollback
-        }
+  const newCatsToCreate = [];
+  const seenNewCats = new Set();
+  for (const row of candidateRows) {
+    if (row.createCategory && row.raw_category) {
+      const key = `${row.type}:${row.raw_category.trim().toLowerCase()}`;
+      if (!catCache.has(key) && !seenNewCats.has(key)) {
+        seenNewCats.add(key);
+        newCatsToCreate.push({
+          key,
+          name: row.raw_category,
+          type: row.type,
+          icon: row.type === 'income' ? 'coins' : 'tag'
+        });
       }
     }
+  }
 
-    const failedCount = invalidRows.length;
-    const status =
-      importedCount === 0 && failedCount > 0
-        ? 'failed'
-        : failedCount > 0
-          ? 'partial'
-          : 'completed';
+  if (newCatsToCreate.length > 0) {
+    await db.batch(
+      newCatsToCreate.map((c) => ({
+        sql: 'INSERT OR IGNORE INTO categories (user_id, name, type, icon) VALUES (?, ?, ?, ?)',
+        args: [userId, c.name, c.type, c.icon]
+      })),
+      'write'
+    );
+    const refreshedCats = await db.all(
+      'SELECT id, name, type FROM categories WHERE user_id = ?',
+      [userId]
+    );
+    for (const c of refreshedCats) {
+      catCache.set(`${c.type}:${c.name.trim().toLowerCase()}`, c.id);
+    }
+  }
 
-    const historyInfo = insertHistoryStmt.run(
+  // Build atomic batch: INSERT OR IGNORE for fingerprinted rows handles duplicate races cleanly
+  // while preserving atomicity across the whole import + history row.
+  const txStatements = candidateRows.map((row) => {
+    let categoryId = row.category_id;
+    if (row.createCategory && row.raw_category) {
+      const key = `${row.type}:${row.raw_category.trim().toLowerCase()}`;
+      if (catCache.has(key)) categoryId = catCache.get(key);
+    }
+    const fpToStore = row.isDuplicate && !skipDuplicates ? null : row.fingerprint;
+    return {
+      sql: `INSERT OR IGNORE INTO transactions
+              (user_id, title, amount, type, category_id, transaction_date, description, notes, import_fingerprint)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      args: [
+        userId,
+        row.title,
+        row.amount,
+        row.type,
+        categoryId,
+        row.transaction_date,
+        row.description || '',
+        row.notes || '',
+        fpToStore
+      ]
+    };
+  });
+
+  let importedCount = 0;
+  let skippedDuplicateCount = skipDuplicates ? duplicateRows.length : 0;
+
+  if (txStatements.length > 0) {
+    const results = await db.batch(txStatements, 'write');
+    for (const r of results) {
+      if (r.changes > 0) importedCount += r.changes;
+      else skippedDuplicateCount++;
+    }
+  }
+
+  const failedCount = invalidRows.length;
+  const status =
+    importedCount === 0 && failedCount > 0
+      ? 'failed'
+      : failedCount > 0
+        ? 'partial'
+        : 'completed';
+
+  const historyInfo = await db.run(
+    `INSERT INTO import_history
+       (user_id, filename, total_rows, imported_rows, skipped_rows, duplicate_rows, failed_rows, status, error_report_json)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
       userId,
       sanitizeImportedText(filename || 'import.csv', 180),
       totalRows,
@@ -639,21 +659,19 @@ function commitCsvImport({
       failedCount,
       status,
       JSON.stringify(invalidRows)
-    );
+    ]
+  );
 
-    return {
-      importId: Number(historyInfo.lastInsertRowid),
-      totalRows,
-      importedRows: importedCount,
-      duplicateRows: duplicateRows.length,
-      skippedRows: skippedDuplicateCount,
-      invalidRows: failedCount,
-      failedRows: failedCount,
-      status
-    };
-  });
-
-  return runImport();
+  return {
+    importId: Number(historyInfo.lastInsertRowid),
+    totalRows,
+    importedRows: importedCount,
+    duplicateRows: duplicateRows.length,
+    skippedRows: skippedDuplicateCount,
+    invalidRows: failedCount,
+    failedRows: failedCount,
+    status
+  };
 }
 
 module.exports = {

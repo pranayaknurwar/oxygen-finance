@@ -161,6 +161,7 @@ function createClient() {
 
 test.before(async () => {
   appRef = createApp({ databasePath: dbPath });
+  await appRef.locals.ensureDb();
   server = http.createServer(appRef);
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const addr = server.address();
@@ -172,7 +173,7 @@ test.after(async () => {
   if (appRef && appRef.locals && appRef.locals.sessionStore) {
     appRef.locals.sessionStore.close();
   }
-  closeDb();
+  await closeDb();
   try {
     fs.rmSync(tempDir, { recursive: true, force: true });
   } catch (_) {

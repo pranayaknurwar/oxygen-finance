@@ -1,4 +1,4 @@
-const bcrypt = require('bcrypt');
+const bcrypt = require('bcryptjs');
 const config = require('../config/env');
 const { getDb } = require('../database/db');
 const { getUserById } = require('../services/authService');
@@ -24,9 +24,10 @@ async function updateSettings(req, res, next) {
   try {
     const db = getDb();
     const userId = req.user.id;
-    const current = db
-      .prepare('SELECT id, name, email, password_hash, currency, theme, date_format FROM users WHERE id = ?')
-      .get(userId);
+    const current = await db.get(
+      'SELECT id, name, email, password_hash, currency, theme, date_format FROM users WHERE id = ?',
+      [userId]
+    );
 
     if (!current) throw new AppError('User not found.', 404, 'NOT_FOUND');
 
@@ -56,9 +57,10 @@ async function updateSettings(req, res, next) {
         if (!ok) {
           throw new AppError('Current password is incorrect.', 401, 'INVALID_CREDENTIALS');
         }
-        const dup = db
-          .prepare('SELECT id FROM users WHERE LOWER(email) = LOWER(?) AND id != ?')
-          .get(email, userId);
+        const dup = await db.get(
+          'SELECT id FROM users WHERE LOWER(email) = LOWER(?) AND id != ?',
+          [email, userId]
+        );
         if (dup) {
           throw new AppError('That email address is already registered to another account.', 409, 'EMAIL_EXISTS');
         }
@@ -118,10 +120,10 @@ async function updateSettings(req, res, next) {
     if (updates.length > 0) {
       updates.push("updated_at = datetime('now')");
       params.push(userId);
-      db.prepare(`UPDATE users SET ${updates.join(', ')} WHERE id = ?`).run(...params);
+      await db.run(`UPDATE users SET ${updates.join(', ')} WHERE id = ?`, params);
     }
 
-    const updatedUser = getUserById(userId);
+    const updatedUser = await getUserById(userId);
     return res.json({
       success: true,
       message: 'Settings updated successfully.',
@@ -146,7 +148,7 @@ async function deleteAccount(req, res, next) {
       throw new AppError('Please enter your password to delete your account.', 400, 'PASSWORD_REQUIRED');
     }
 
-    const row = db.prepare('SELECT password_hash FROM users WHERE id = ?').get(userId);
+    const row = await db.get('SELECT password_hash FROM users WHERE id = ?', [userId]);
     if (!row) throw new AppError('User not found.', 404, 'NOT_FOUND');
 
     const ok = await bcrypt.compare(password, row.password_hash);
@@ -154,7 +156,7 @@ async function deleteAccount(req, res, next) {
       throw new AppError('Password is incorrect.', 401, 'INVALID_CREDENTIALS');
     }
 
-    db.prepare('DELETE FROM users WHERE id = ?').run(userId);
+    await db.run('DELETE FROM users WHERE id = ?', [userId]);
 
     req.session.destroy(() => {
       res.clearCookie('oxygen.sid', {

@@ -7,45 +7,47 @@ const { AppError } = require('../utils/errors');
 
 const PREVIEW_TTL_MS = 20 * 60 * 1000;
 
-function prunePreviews(db) {
-  db.prepare('DELETE FROM import_previews WHERE expires_at <= ?').run(Date.now());
+async function prunePreviews(db) {
+  await db.run('DELETE FROM import_previews WHERE expires_at <= ?', [Date.now()]);
 }
 
-function savePreview(db, entry) {
+async function savePreview(db, entry) {
   const now = Date.now();
-  db.prepare(`
-    INSERT INTO import_previews
-      (id, user_id, filename, size_bytes, source_format, detected_app, parser_note,
-       skipped_failed_count, headers_json, raw_rows_json, detected_mapping_json,
-       expires_at, created_at)
-    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-  `).run(
-    entry.id,
-    entry.userId,
-    entry.filename,
-    entry.sizeBytes,
-    entry.sourceFormat,
-    entry.detectedApp,
-    entry.parserNote || '',
-    entry.skippedFailedCount || 0,
-    JSON.stringify(entry.headers),
-    JSON.stringify(entry.rawRows),
-    JSON.stringify(entry.detectedMapping),
-    now + PREVIEW_TTL_MS,
-    now
+  await db.run(
+    `INSERT INTO import_previews
+       (id, user_id, filename, size_bytes, source_format, detected_app, parser_note,
+        skipped_failed_count, headers_json, raw_rows_json, detected_mapping_json,
+        expires_at, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      entry.id,
+      entry.userId,
+      entry.filename,
+      entry.sizeBytes,
+      entry.sourceFormat,
+      entry.detectedApp,
+      entry.parserNote || '',
+      entry.skippedFailedCount || 0,
+      JSON.stringify(entry.headers),
+      JSON.stringify(entry.rawRows),
+      JSON.stringify(entry.detectedMapping),
+      now + PREVIEW_TTL_MS,
+      now
+    ]
   );
 }
 
-function loadPreview(db, previewId, userId) {
-  const row = db
-    .prepare('SELECT * FROM import_previews WHERE id = ? AND user_id = ? AND expires_at > ?')
-    .get(previewId, userId, Date.now());
+async function loadPreview(db, previewId, userId) {
+  const row = await db.get(
+    'SELECT * FROM import_previews WHERE id = ? AND user_id = ? AND expires_at > ?',
+    [previewId, userId, Date.now()]
+  );
   if (!row) return null;
 
-  db.prepare('UPDATE import_previews SET expires_at = ? WHERE id = ?').run(
+  await db.run('UPDATE import_previews SET expires_at = ? WHERE id = ?', [
     Date.now() + PREVIEW_TTL_MS,
     previewId
-  );
+  ]);
 
   return {
     id: row.id,
@@ -62,8 +64,8 @@ function loadPreview(db, previewId, userId) {
   };
 }
 
-function deletePreview(db, previewId, userId) {
-  db.prepare('DELETE FROM import_previews WHERE id = ? AND user_id = ?').run(previewId, userId);
+async function deletePreview(db, previewId, userId) {
+  await db.run('DELETE FROM import_previews WHERE id = ? AND user_id = ?', [previewId, userId]);
 }
 
 function parseMappingInput(rawMapping, fallbackMapping) {
@@ -93,7 +95,7 @@ function parseMappingInput(rawMapping, fallbackMapping) {
 async function previewCsv(req, res, next) {
   try {
     const db = getDb();
-    prunePreviews(db);
+    await prunePreviews(db);
 
     const dateFormatRaw = String(req.body.dateFormat || 'AUTO').trim();
     const dateFormat = isValidDateFormat(dateFormatRaw) ? dateFormatRaw : 'AUTO';
@@ -120,7 +122,7 @@ async function previewCsv(req, res, next) {
         rawRows: parsed.rows,
         detectedMapping
       };
-      savePreview(db, entry);
+      await savePreview(db, entry);
     } else if (req.body.rawText && String(req.body.rawText).trim()) {
       const rawText = String(req.body.rawText);
       const parsed = statementParser.parsePastedStatementText(rawText);
@@ -140,10 +142,10 @@ async function previewCsv(req, res, next) {
         rawRows: parsed.rows,
         detectedMapping
       };
-      savePreview(db, entry);
+      await savePreview(db, entry);
     } else if (req.body.previewId) {
       previewId = String(req.body.previewId);
-      entry = loadPreview(db, previewId, req.user.id);
+      entry = await loadPreview(db, previewId, req.user.id);
       if (!entry) {
         throw new AppError('Preview session expired. Please upload the statement again.', 404, 'PREVIEW_EXPIRED');
       }
@@ -165,7 +167,7 @@ async function previewCsv(req, res, next) {
     let validation = null;
     let mappingError = null;
     try {
-      validation = csvService.validateAndPrepareRows({
+      validation = await csvService.validateAndPrepareRows({
         userId: req.user.id,
         headers: entry.headers,
         rawRows: entry.rawRows,
@@ -211,17 +213,17 @@ async function previewCsv(req, res, next) {
   }
 }
 
-function confirmCsv(req, res, next) {
+async function confirmCsv(req, res, next) {
   try {
     const db = getDb();
-    prunePreviews(db);
+    await prunePreviews(db);
 
     const previewId = String(req.body.previewId || '').trim();
     if (!previewId) {
       throw new AppError('Missing preview session ID. Please upload your statement file again.', 400, 'PREVIEW_MISSING');
     }
 
-    const entry = loadPreview(db, previewId, req.user.id);
+    const entry = await loadPreview(db, previewId, req.user.id);
     if (!entry) {
       throw new AppError('Preview session expired. Please upload the statement again.', 404, 'PREVIEW_EXPIRED');
     }
@@ -234,7 +236,7 @@ function confirmCsv(req, res, next) {
     const mapping = parseMappingInput(req.body.mapping, entry.detectedMapping);
     const skipDuplicates = req.body.skipDuplicates !== false;
 
-    const validation = csvService.validateAndPrepareRows({
+    const validation = await csvService.validateAndPrepareRows({
       userId: req.user.id,
       headers: entry.headers,
       rawRows: entry.rawRows,
@@ -242,7 +244,7 @@ function confirmCsv(req, res, next) {
       dateFormat: dateFormatRaw
     });
 
-    const result = csvService.commitCsvImport({
+    const result = await csvService.commitCsvImport({
       userId: req.user.id,
       filename: entry.filename,
       totalRows: validation.totalRows,
@@ -252,7 +254,7 @@ function confirmCsv(req, res, next) {
       skipDuplicates
     });
 
-    deletePreview(db, previewId, req.user.id);
+    await deletePreview(db, previewId, req.user.id);
 
     return res.status(201).json({
       success: true,
@@ -271,18 +273,17 @@ function downloadTemplate(_req, res) {
   return res.send(csv);
 }
 
-function getImportHistory(req, res, next) {
+async function getImportHistory(req, res, next) {
   try {
     const db = getDb();
-    const rows = db
-      .prepare(
-        `SELECT id, filename, total_rows, imported_rows, skipped_rows, duplicate_rows, failed_rows, status, created_at
-         FROM import_history
-         WHERE user_id = ?
-         ORDER BY created_at DESC, id DESC
-         LIMIT 50`
-      )
-      .all(req.user.id);
+    const rows = await db.all(
+      `SELECT id, filename, total_rows, imported_rows, skipped_rows, duplicate_rows, failed_rows, status, created_at
+       FROM import_history
+       WHERE user_id = ?
+       ORDER BY created_at DESC, id DESC
+       LIMIT 50`,
+      [req.user.id]
+    );
 
     return res.json({ success: true, data: rows });
   } catch (err) {
@@ -290,7 +291,7 @@ function getImportHistory(req, res, next) {
   }
 }
 
-function downloadErrorReport(req, res, next) {
+async function downloadErrorReport(req, res, next) {
   try {
     const id = Number.parseInt(req.params.id, 10);
     if (!Number.isInteger(id) || id <= 0) {
@@ -298,9 +299,10 @@ function downloadErrorReport(req, res, next) {
     }
 
     const db = getDb();
-    const row = db
-      .prepare('SELECT id, filename, error_report_json FROM import_history WHERE id = ? AND user_id = ?')
-      .get(id, req.user.id);
+    const row = await db.get(
+      'SELECT id, filename, error_report_json FROM import_history WHERE id = ? AND user_id = ?',
+      [id, req.user.id]
+    );
 
     if (!row) {
       throw new AppError('Import record not found.', 404, 'NOT_FOUND');
@@ -328,7 +330,7 @@ function downloadErrorReport(req, res, next) {
   }
 }
 
-function exportTransactionsCsv(req, res, next) {
+async function exportTransactionsCsv(req, res, next) {
   try {
     const db = getDb();
     const where = ['t.user_id = ?'];
@@ -374,18 +376,17 @@ function exportTransactionsCsv(req, res, next) {
       }
     }
 
-    const rows = db
-      .prepare(
-        `SELECT
-           t.transaction_date, t.title, t.type,
-           COALESCE(c.name, 'Other') AS category_name,
-           t.amount, t.description, t.notes
-         FROM transactions t
-         LEFT JOIN categories c ON c.id = t.category_id
-         WHERE ${where.join(' AND ')}
-         ORDER BY t.transaction_date DESC, t.id DESC`
-      )
-      .all(...params);
+    const rows = await db.all(
+      `SELECT
+         t.transaction_date, t.title, t.type,
+         COALESCE(c.name, 'Other') AS category_name,
+         t.amount, t.description, t.notes
+       FROM transactions t
+       LEFT JOIN categories c ON c.id = t.category_id
+       WHERE ${where.join(' AND ')}
+       ORDER BY t.transaction_date DESC, t.id DESC`,
+      params
+    );
 
     const csv = csvService.buildTransactionsCsv(rows);
     const stamp = formatISODate(new Date());

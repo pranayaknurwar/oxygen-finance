@@ -12,7 +12,7 @@ function parsePositiveInt(val) {
   return Number.isInteger(n) && n > 0 ? n : null;
 }
 
-function listTransactions(req, res, next) {
+async function listTransactions(req, res, next) {
   try {
     const db = getDb();
     const userId = req.user.id;
@@ -90,31 +90,29 @@ function listTransactions(req, res, next) {
 
     const whereSql = where.join(' AND ');
 
-    const stats = db
-      .prepare(
-        `SELECT
-           COUNT(*) AS total,
-           COALESCE(SUM(CASE WHEN t.type = 'income' THEN t.amount ELSE 0 END), 0) AS filtered_income,
-           COALESCE(SUM(CASE WHEN t.type = 'expense' THEN t.amount ELSE 0 END), 0) AS filtered_expense
-         FROM transactions t
-         WHERE ${whereSql}`
-      )
-      .get(...params);
+    const stats = await db.get(
+      `SELECT
+         COUNT(*) AS total,
+         COALESCE(SUM(CASE WHEN t.type = 'income' THEN t.amount ELSE 0 END), 0) AS filtered_income,
+         COALESCE(SUM(CASE WHEN t.type = 'expense' THEN t.amount ELSE 0 END), 0) AS filtered_expense
+       FROM transactions t
+       WHERE ${whereSql}`,
+      params
+    );
 
-    const rows = db
-      .prepare(
-        `SELECT
-           t.id, t.user_id, t.title, t.amount, t.type, t.category_id,
-           COALESCE(c.name, 'Uncategorized') AS category_name,
-           COALESCE(c.icon, 'tag') AS category_icon,
-           t.transaction_date, t.description, t.notes, t.created_at, t.updated_at
-         FROM transactions t
-         LEFT JOIN categories c ON c.id = t.category_id
-         WHERE ${whereSql}
-         ORDER BY ${orderBy}
-         LIMIT ? OFFSET ?`
-      )
-      .all(...params, limit, offset);
+    const rows = await db.all(
+      `SELECT
+         t.id, t.user_id, t.title, t.amount, t.type, t.category_id,
+         COALESCE(c.name, 'Uncategorized') AS category_name,
+         COALESCE(c.icon, 'tag') AS category_icon,
+         t.transaction_date, t.description, t.notes, t.created_at, t.updated_at
+       FROM transactions t
+       LEFT JOIN categories c ON c.id = t.category_id
+       WHERE ${whereSql}
+       ORDER BY ${orderBy}
+       LIMIT ? OFFSET ?`,
+      [...params, limit, offset]
+    );
 
     return res.json({
       success: true,
@@ -136,24 +134,23 @@ function listTransactions(req, res, next) {
   }
 }
 
-function getTransaction(req, res, next) {
+async function getTransaction(req, res, next) {
   try {
     const id = parsePositiveInt(req.params.id);
     if (!id) throw new AppError('Invalid transaction ID.', 400, 'VALIDATION_ERROR');
 
     const db = getDb();
-    const row = db
-      .prepare(
-        `SELECT
-           t.id, t.user_id, t.title, t.amount, t.type, t.category_id,
-           COALESCE(c.name, 'Uncategorized') AS category_name,
-           COALESCE(c.icon, 'tag') AS category_icon,
-           t.transaction_date, t.description, t.notes, t.created_at, t.updated_at
-         FROM transactions t
-         LEFT JOIN categories c ON c.id = t.category_id
-         WHERE t.id = ? AND t.user_id = ?`
-      )
-      .get(id, req.user.id);
+    const row = await db.get(
+      `SELECT
+         t.id, t.user_id, t.title, t.amount, t.type, t.category_id,
+         COALESCE(c.name, 'Uncategorized') AS category_name,
+         COALESCE(c.icon, 'tag') AS category_icon,
+         t.transaction_date, t.description, t.notes, t.created_at, t.updated_at
+       FROM transactions t
+       LEFT JOIN categories c ON c.id = t.category_id
+       WHERE t.id = ? AND t.user_id = ?`,
+      [id, req.user.id]
+    );
 
     if (!row) {
       throw new AppError('Transaction not found.', 404, 'NOT_FOUND');
@@ -165,7 +162,7 @@ function getTransaction(req, res, next) {
   }
 }
 
-function validateTransactionBody(db, userId, body) {
+async function validateTransactionBody(db, userId, body) {
   const title = String(body.title || '').trim();
   const type = String(body.type || '').trim().toLowerCase();
   const txDate = String(body.transaction_date || '').trim();
@@ -198,9 +195,10 @@ function validateTransactionBody(db, userId, body) {
     if (!categoryId) {
       throw new AppError('Invalid category ID.', 400, 'VALIDATION_ERROR');
     }
-    const category = db
-      .prepare('SELECT id, type FROM categories WHERE id = ? AND user_id = ?')
-      .get(categoryId, userId);
+    const category = await db.get(
+      'SELECT id, type FROM categories WHERE id = ? AND user_id = ?',
+      [categoryId, userId]
+    );
     if (!category) {
       throw new AppError('Selected category does not exist.', 400, 'INVALID_CATEGORY');
     }
@@ -208,27 +206,26 @@ function validateTransactionBody(db, userId, body) {
       throw new AppError(`Selected category is not a valid ${type} category.`, 400, 'CATEGORY_TYPE_MISMATCH');
     }
   } else {
-    const otherCat = db
-      .prepare("SELECT id FROM categories WHERE user_id = ? AND type = ? AND LOWER(name) = 'other'")
-      .get(userId, type);
+    const otherCat = await db.get(
+      "SELECT id FROM categories WHERE user_id = ? AND type = ? AND LOWER(name) = 'other'",
+      [userId, type]
+    );
     categoryId = otherCat ? otherCat.id : null;
   }
 
   return { title, type, amountMinor, categoryId, txDate, description, notes };
 }
 
-function createTransaction(req, res, next) {
+async function createTransaction(req, res, next) {
   try {
     const db = getDb();
-    const valid = validateTransactionBody(db, req.user.id, req.body);
+    const valid = await validateTransactionBody(db, req.user.id, req.body);
 
-    const info = db
-      .prepare(
-        `INSERT INTO transactions
-           (user_id, title, amount, type, category_id, transaction_date, description, notes)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
-      )
-      .run(
+    const info = await db.run(
+      `INSERT INTO transactions
+         (user_id, title, amount, type, category_id, transaction_date, description, notes)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
         req.user.id,
         valid.title,
         valid.amountMinor,
@@ -237,20 +234,20 @@ function createTransaction(req, res, next) {
         valid.txDate,
         valid.description,
         valid.notes
-      );
+      ]
+    );
 
-    const created = db
-      .prepare(
-        `SELECT
-           t.id, t.user_id, t.title, t.amount, t.type, t.category_id,
-           COALESCE(c.name, 'Uncategorized') AS category_name,
-           COALESCE(c.icon, 'tag') AS category_icon,
-           t.transaction_date, t.description, t.notes, t.created_at, t.updated_at
-         FROM transactions t
-         LEFT JOIN categories c ON c.id = t.category_id
-         WHERE t.id = ? AND t.user_id = ?`
-      )
-      .get(Number(info.lastInsertRowid), req.user.id);
+    const created = await db.get(
+      `SELECT
+         t.id, t.user_id, t.title, t.amount, t.type, t.category_id,
+         COALESCE(c.name, 'Uncategorized') AS category_name,
+         COALESCE(c.icon, 'tag') AS category_icon,
+         t.transaction_date, t.description, t.notes, t.created_at, t.updated_at
+       FROM transactions t
+       LEFT JOIN categories c ON c.id = t.category_id
+       WHERE t.id = ? AND t.user_id = ?`,
+      [Number(info.lastInsertRowid), req.user.id]
+    );
 
     return res.status(201).json({
       success: true,
@@ -262,51 +259,52 @@ function createTransaction(req, res, next) {
   }
 }
 
-function updateTransaction(req, res, next) {
+async function updateTransaction(req, res, next) {
   try {
     const id = parsePositiveInt(req.params.id);
     if (!id) throw new AppError('Invalid transaction ID.', 400, 'VALIDATION_ERROR');
 
     const db = getDb();
-    const existing = db
-      .prepare('SELECT id FROM transactions WHERE id = ? AND user_id = ?')
-      .get(id, req.user.id);
+    const existing = await db.get(
+      'SELECT id FROM transactions WHERE id = ? AND user_id = ?',
+      [id, req.user.id]
+    );
 
     if (!existing) {
       throw new AppError('Transaction not found.', 404, 'NOT_FOUND');
     }
 
-    const valid = validateTransactionBody(db, req.user.id, req.body);
+    const valid = await validateTransactionBody(db, req.user.id, req.body);
 
-    db.prepare(
+    await db.run(
       `UPDATE transactions
        SET title = ?, amount = ?, type = ?, category_id = ?, transaction_date = ?,
            description = ?, notes = ?, updated_at = datetime('now')
-       WHERE id = ? AND user_id = ?`
-    ).run(
-      valid.title,
-      valid.amountMinor,
-      valid.type,
-      valid.categoryId,
-      valid.txDate,
-      valid.description,
-      valid.notes,
-      id,
-      req.user.id
+       WHERE id = ? AND user_id = ?`,
+      [
+        valid.title,
+        valid.amountMinor,
+        valid.type,
+        valid.categoryId,
+        valid.txDate,
+        valid.description,
+        valid.notes,
+        id,
+        req.user.id
+      ]
     );
 
-    const updated = db
-      .prepare(
-        `SELECT
-           t.id, t.user_id, t.title, t.amount, t.type, t.category_id,
-           COALESCE(c.name, 'Uncategorized') AS category_name,
-           COALESCE(c.icon, 'tag') AS category_icon,
-           t.transaction_date, t.description, t.notes, t.created_at, t.updated_at
-         FROM transactions t
-         LEFT JOIN categories c ON c.id = t.category_id
-         WHERE t.id = ? AND t.user_id = ?`
-      )
-      .get(id, req.user.id);
+    const updated = await db.get(
+      `SELECT
+         t.id, t.user_id, t.title, t.amount, t.type, t.category_id,
+         COALESCE(c.name, 'Uncategorized') AS category_name,
+         COALESCE(c.icon, 'tag') AS category_icon,
+         t.transaction_date, t.description, t.notes, t.created_at, t.updated_at
+       FROM transactions t
+       LEFT JOIN categories c ON c.id = t.category_id
+       WHERE t.id = ? AND t.user_id = ?`,
+      [id, req.user.id]
+    );
 
     return res.json({
       success: true,
@@ -318,15 +316,16 @@ function updateTransaction(req, res, next) {
   }
 }
 
-function deleteTransaction(req, res, next) {
+async function deleteTransaction(req, res, next) {
   try {
     const id = parsePositiveInt(req.params.id);
     if (!id) throw new AppError('Invalid transaction ID.', 400, 'VALIDATION_ERROR');
 
     const db = getDb();
-    const result = db
-      .prepare('DELETE FROM transactions WHERE id = ? AND user_id = ?')
-      .run(id, req.user.id);
+    const result = await db.run(
+      'DELETE FROM transactions WHERE id = ? AND user_id = ?',
+      [id, req.user.id]
+    );
 
     if (result.changes === 0) {
       throw new AppError('Transaction not found.', 404, 'NOT_FOUND');

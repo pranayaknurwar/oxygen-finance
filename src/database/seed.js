@@ -20,22 +20,21 @@ const DEFAULT_INCOME_CATEGORIES = [
   { name: 'Other', icon: 'coins' }
 ];
 
-function seedDefaultCategories(db, userId) {
-  const insertStmt = db.prepare(`
+async function seedDefaultCategories(db, userId) {
+  const sql = `
     INSERT OR IGNORE INTO categories (user_id, name, type, icon)
     VALUES (?, ?, ?, ?)
-  `);
+  `;
+  const statements = [];
 
-  const run = db.transaction((uid) => {
-    for (const cat of DEFAULT_EXPENSE_CATEGORIES) {
-      insertStmt.run(uid, cat.name, 'expense', cat.icon);
-    }
-    for (const cat of DEFAULT_INCOME_CATEGORIES) {
-      insertStmt.run(uid, cat.name, 'income', cat.icon);
-    }
-  });
+  for (const cat of DEFAULT_EXPENSE_CATEGORIES) {
+    statements.push({ sql, args: [userId, cat.name, 'expense', cat.icon] });
+  }
+  for (const cat of DEFAULT_INCOME_CATEGORIES) {
+    statements.push({ sql, args: [userId, cat.name, 'income', cat.icon] });
+  }
 
-  run(userId);
+  await db.batch(statements, 'write');
 }
 
 module.exports = {

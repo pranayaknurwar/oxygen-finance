@@ -48,17 +48,17 @@ function parseAnalyticsFilters(query) {
   return { year, month, startDate, endDate, categoryId, type };
 }
 
-function getMonthly(req, res, next) {
+async function getMonthly(req, res, next) {
   try {
     const filters = parseAnalyticsFilters(req.query);
-    const data = financeService.getMonthlyAnalytics(req.user.id, filters);
+    const data = await financeService.getMonthlyAnalytics(req.user.id, filters);
     return res.json({ success: true, ...data });
   } catch (err) {
     return next(err);
   }
 }
 
-function getCategories(req, res, next) {
+async function getCategories(req, res, next) {
   try {
     const filters = parseAnalyticsFilters(req.query);
     const bounds = filters.month
@@ -67,7 +67,7 @@ function getCategories(req, res, next) {
     const startDate = filters.startDate || bounds.startDate;
     const endDate = filters.endDate || bounds.endDate;
 
-    const data = financeService.getCategoryAnalytics(req.user.id, {
+    const data = await financeService.getCategoryAnalytics(req.user.id, {
       startDate,
       endDate,
       type: filters.type || 'expense'
@@ -78,10 +78,10 @@ function getCategories(req, res, next) {
   }
 }
 
-function exportAnalytics(req, res, next) {
+async function exportAnalytics(req, res, next) {
   try {
     const filters = parseAnalyticsFilters(req.query);
-    const data = financeService.getMonthlyAnalytics(req.user.id, filters);
+    const data = await financeService.getMonthlyAnalytics(req.user.id, filters);
 
     const headers = ['Month', 'Income', 'Expenses', 'Net Savings', 'Transactions'];
     const rows = data.monthly.map((m) => [
