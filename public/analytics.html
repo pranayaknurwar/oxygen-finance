@@ -1,0 +1,153 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Analytics — OXYGEN</title>
+  <link rel="icon" type="image/svg+xml" href="/assets/logo.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body class="min-h-screen flex">
+  <div id="oxy-sidebar-mount"></div>
+
+  <div class="flex-1 flex flex-col min-w-0">
+    <div id="oxy-header-mount"></div>
+
+    <main class="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto space-y-6">
+      <!-- Filters -->
+      <section class="oxy-card p-4">
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 items-end">
+          <div>
+            <label for="an-year" class="oxy-label">Year</label>
+            <select id="an-year" class="oxy-input py-2"></select>
+          </div>
+          <div>
+            <label for="an-month" class="oxy-label">Month</label>
+            <select id="an-month" class="oxy-input py-2"></select>
+          </div>
+          <div>
+            <label for="an-category" class="oxy-label">Category</label>
+            <select id="an-category" class="oxy-input py-2"></select>
+          </div>
+          <div>
+            <label for="an-type" class="oxy-label">Type</label>
+            <select id="an-type" class="oxy-input py-2">
+              <option value="">All Types</option>
+              <option value="expense">Expense</option>
+              <option value="income">Income</option>
+            </select>
+          </div>
+          <div>
+            <label for="an-start" class="oxy-label">Start Date</label>
+            <input id="an-start" type="date" class="oxy-input py-2" />
+          </div>
+          <div>
+            <label for="an-end" class="oxy-label">End Date</label>
+            <input id="an-end" type="date" class="oxy-input py-2" />
+          </div>
+        </div>
+        <div class="flex flex-wrap items-center justify-end gap-2 mt-4">
+          <button id="an-reset" type="button" class="oxy-btn-secondary py-2 text-xs">Reset</button>
+          <button id="an-export-btn" type="button" class="oxy-btn-secondary py-2 text-xs">
+            <i data-lucide="download" class="w-4 h-4"></i>
+            Export Report CSV
+          </button>
+          <button id="an-apply" type="button" class="oxy-btn-primary py-2 text-xs">Apply Filters</button>
+        </div>
+      </section>
+
+      <!-- Financial Report KPIs -->
+      <section class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-4">
+        <div class="oxy-card p-4">
+          <span class="text-xs font-semibold uppercase text-slate-500">Total Income</span>
+          <p id="an-income" class="text-xl font-extrabold text-emerald-500 mt-1">₹0.00</p>
+        </div>
+        <div class="oxy-card p-4">
+          <span class="text-xs font-semibold uppercase text-slate-500">Total Expenses</span>
+          <p id="an-expenses" class="text-xl font-extrabold text-rose-500 mt-1">₹0.00</p>
+        </div>
+        <div class="oxy-card p-4">
+          <span class="text-xs font-semibold uppercase text-slate-500">Net Savings</span>
+          <p id="an-savings" class="text-2xl font-extrabold text-emerald-500 mt-1">₹0.00</p>
+        </div>
+        <div class="oxy-card p-4">
+          <span class="text-xs font-semibold uppercase text-slate-500">Avg Daily Spend</span>
+          <p id="an-avg-daily" class="text-xl font-extrabold text-slate-900 dark:text-white mt-1">₹0.00</p>
+        </div>
+        <div class="oxy-card p-4">
+          <span class="text-xs font-semibold uppercase text-slate-500">Highest Category</span>
+          <p id="an-top-cat" class="text-lg font-extrabold text-slate-900 dark:text-white mt-1 truncate">—</p>
+          <p id="an-top-cat-amt" class="text-xs text-slate-500 mt-0.5">—</p>
+        </div>
+      </section>
+
+      <!-- Charts Grid -->
+      <section class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div class="oxy-card p-5">
+          <h3 class="text-base font-bold text-slate-900 dark:text-white mb-1">Income vs Expense</h3>
+          <p class="text-xs text-slate-500 mb-4">Monthly comparison for selected period</p>
+          <div class="h-72 relative"><canvas id="an-chart-ie"></canvas></div>
+        </div>
+        <div class="oxy-card p-5">
+          <h3 class="text-base font-bold text-slate-900 dark:text-white mb-1">Monthly Spending Trends</h3>
+          <p class="text-xs text-slate-500 mb-4">Expense trajectory throughout the year</p>
+          <div class="h-72 relative"><canvas id="an-chart-spending"></canvas></div>
+        </div>
+        <div class="oxy-card p-5">
+          <h3 class="text-base font-bold text-slate-900 dark:text-white mb-1">Category-wise Breakdown</h3>
+          <p class="text-xs text-slate-500 mb-4">Share of total amount per category</p>
+          <div class="h-72 relative flex items-center justify-center">
+            <canvas id="an-chart-categories"></canvas>
+            <p id="an-cat-empty" class="hidden text-xs text-slate-500">No category data for selected filters.</p>
+          </div>
+        </div>
+        <div class="oxy-card p-5">
+          <h3 class="text-base font-bold text-slate-900 dark:text-white mb-1">Savings Trends</h3>
+          <p class="text-xs text-slate-500 mb-4">Monthly net cashflow retained</p>
+          <div class="h-72 relative"><canvas id="an-chart-savings"></canvas></div>
+        </div>
+      </section>
+
+      <!-- Budget Utilization Chart -->
+      <section class="oxy-card p-5">
+        <h3 class="text-base font-bold text-slate-900 dark:text-white mb-1">Budget Utilization</h3>
+        <p class="text-xs text-slate-500 mb-4">Percentage of configured budgets spent</p>
+        <div class="h-72 relative flex items-center justify-center">
+          <canvas id="an-chart-budgets"></canvas>
+          <p id="an-bud-empty" class="hidden text-xs text-slate-500">No budgets configured for this year yet. Visit <a href="/budgets.html" class="text-emerald-500 underline">Budgets</a> to set one.</p>
+        </div>
+      </section>
+
+      <!-- Monthly Summary Table -->
+      <section class="oxy-card overflow-hidden">
+        <div class="px-5 py-4 border-b border-slate-200 dark:border-slate-800">
+          <h3 class="text-base font-bold text-slate-900 dark:text-white">Monthly Financial Summary</h3>
+        </div>
+        <div class="table-scroll">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="bg-slate-50 dark:bg-navy-950/60 border-b border-slate-200 dark:border-slate-800 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                <th class="py-3 px-4">Month</th>
+                <th class="py-3 px-4 text-right">Income</th>
+                <th class="py-3 px-4 text-right">Expenses</th>
+                <th class="py-3 px-4 text-right">Net Savings</th>
+                <th class="py-3 px-4 text-right">Txns</th>
+              </tr>
+            </thead>
+            <tbody id="an-monthly-table"></tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="/vendor/lucide/lucide.min.js"></script>
+  <script src="/vendor/chart.js/chart.umd.min.js"></script>
+  <script src="/js/api.js"></script>
+  <script src="/js/app.js"></script>
+  <script src="/js/analytics.js"></script>
+</body>
+</html>

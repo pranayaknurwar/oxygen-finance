@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dashboard — OXYGEN</title>
+  <link rel="icon" type="image/svg+xml" href="/assets/logo.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body class="min-h-screen flex">
+  <div id="oxy-sidebar-mount"></div>
+
+  <div class="flex-1 flex flex-col min-w-0">
+    <div id="oxy-header-mount"></div>
+
+    <main class="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto space-y-6">
+      <!-- Top Controls -->
+      <section class="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
+        <div>
+          <h2 id="dashboard-greeting" class="text-xl sm:text-2xl font-extrabold text-slate-900 dark:text-white">Welcome back</h2>
+          <p id="dashboard-range-label" class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Loading active period...</p>
+        </div>
+        <div class="flex flex-wrap items-center gap-2">
+          <div class="inline-flex flex-wrap items-center gap-1 p-1 rounded-xl bg-slate-100 dark:bg-navy-900 border border-slate-200 dark:border-slate-800">
+            <button type="button" data-period="today" class="px-3 py-1.5 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-200/70 dark:hover:bg-navy-800 transition">Today</button>
+            <button type="button" data-period="this_week" class="px-3 py-1.5 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-200/70 dark:hover:bg-navy-800 transition">This Week</button>
+            <button type="button" data-period="this_month" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-500 text-emerald-950 transition">This Month</button>
+            <button type="button" data-period="last_month" class="px-3 py-1.5 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-200/70 dark:hover:bg-navy-800 transition">Last Month</button>
+            <button type="button" data-period="this_year" class="px-3 py-1.5 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-200/70 dark:hover:bg-navy-800 transition">This Year</button>
+            <button type="button" data-period="custom" class="px-3 py-1.5 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-400 hover:bg-slate-200/70 dark:hover:bg-navy-800 transition">Custom</button>
+          </div>
+          <button id="btn-quick-add" type="button" class="oxy-btn-primary">
+            <i data-lucide="plus" class="w-4 h-4"></i>
+            Quick Add
+          </button>
+        </div>
+      </section>
+
+      <!-- Custom Date Range Bar -->
+      <section id="custom-range-bar" class="hidden oxy-card p-4 flex flex-wrap items-end gap-3">
+        <div>
+          <label for="custom-start" class="oxy-label">Start Date</label>
+          <input id="custom-start" type="date" class="oxy-input py-2" />
+        </div>
+        <div>
+          <label for="custom-end" class="oxy-label">End Date</label>
+          <input id="custom-end" type="date" class="oxy-input py-2" />
+        </div>
+        <button id="apply-custom-range" type="button" class="oxy-btn-primary py-2">Apply Range</button>
+      </section>
+
+      <!-- 4 Financial Summary Cards -->
+      <section class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+        <div class="oxy-card-hover p-5">
+          <div class="flex items-center justify-between mb-3">
+            <span class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Total Balance</span>
+            <span class="w-9 h-9 rounded-xl bg-emerald-500/15 text-emerald-500 flex items-center justify-center">
+              <i data-lucide="wallet" class="w-4 h-4"></i>
+            </span>
+          </div>
+          <p id="stat-balance" class="text-2xl font-extrabold text-slate-900 dark:text-white tracking-tight">₹0.00</p>
+          <p class="text-xs text-slate-500 dark:text-slate-400 mt-1.5">All-time net balance</p>
+        </div>
+
+        <div class="oxy-card-hover p-5">
+          <div class="flex items-center justify-between mb-3">
+            <span class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Total Income</span>
+            <span class="w-9 h-9 rounded-xl bg-emerald-500/15 text-emerald-500 flex items-center justify-center">
+              <i data-lucide="arrow-down-left" class="w-4 h-4"></i>
+            </span>
+          </div>
+          <p id="stat-income" class="text-2xl font-extrabold text-emerald-600 dark:text-emerald-400 tracking-tight">₹0.00</p>
+          <p id="stat-tx-count" class="text-xs text-slate-500 dark:text-slate-400 mt-1.5">0 transactions</p>
+        </div>
+
+        <div class="oxy-card-hover p-5">
+          <div class="flex items-center justify-between mb-3">
+            <span class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Total Expenses</span>
+            <span class="w-9 h-9 rounded-xl bg-rose-500/15 text-rose-500 flex items-center justify-center">
+              <i data-lucide="arrow-up-right" class="w-4 h-4"></i>
+            </span>
+          </div>
+          <p id="stat-expenses" class="text-2xl font-extrabold text-rose-600 dark:text-rose-400 tracking-tight">₹0.00</p>
+          <p class="text-xs text-slate-500 dark:text-slate-400 mt-1.5">Selected period outflows</p>
+        </div>
+
+        <div class="oxy-card-hover p-5">
+          <div class="flex items-center justify-between mb-3">
+            <span class="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Monthly Savings</span>
+            <span class="w-9 h-9 rounded-xl bg-sky-500/15 text-sky-500 flex items-center justify-center">
+              <i data-lucide="piggy-bank" class="w-4 h-4"></i>
+            </span>
+          </div>
+          <p id="stat-savings" class="text-2xl font-extrabold text-slate-900 dark:text-white tracking-tight">₹0.00</p>
+          <div class="mt-1.5">
+            <span id="stat-savings-rate" class="text-xs font-semibold px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-500">0% rate</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Charts Row 1 -->
+      <section class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <div class="lg:col-span-8 oxy-card p-5">
+          <div class="flex items-center justify-between mb-4">
+            <div>
+              <h3 class="text-base font-bold text-slate-900 dark:text-white">Cashflow & Expense Trends</h3>
+              <p class="text-xs text-slate-500 dark:text-slate-400">Income vs expenses over the active period</p>
+            </div>
+            <a href="/analytics.html" class="text-xs font-semibold text-emerald-500 hover:underline">Full Analytics</a>
+          </div>
+          <div class="h-72 relative">
+            <canvas id="chart-expense-trend"></canvas>
+          </div>
+        </div>
+
+        <div class="lg:col-span-4 oxy-card p-5">
+          <h3 class="text-base font-bold text-slate-900 dark:text-white mb-1">Income vs Expense</h3>
+          <p class="text-xs text-slate-500 dark:text-slate-400 mb-4">Period total comparison</p>
+          <div class="h-72 relative">
+            <canvas id="chart-income-expense"></canvas>
+          </div>
+        </div>
+      </section>
+
+      <!-- Charts Row 2 + Budget + Insights -->
+      <section class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+        <div class="lg:col-span-4 oxy-card p-5">
+          <h3 class="text-base font-bold text-slate-900 dark:text-white mb-1">Category Breakdown</h3>
+          <p class="text-xs text-slate-500 dark:text-slate-400 mb-4">Expense distribution by category</p>
+          <div class="h-64 relative flex items-center justify-center">
+            <canvas id="chart-category-breakdown"></canvas>
+            <p id="chart-category-empty" class="hidden text-xs text-slate-500 text-center">No expenses in this period yet.</p>
+          </div>
+        </div>
+
+        <div class="lg:col-span-4 oxy-card p-5">
+          <div class="flex items-center justify-between mb-4">
+            <div>
+              <h3 class="text-base font-bold text-slate-900 dark:text-white">Monthly Budget</h3>
+              <p class="text-xs text-slate-500 dark:text-slate-400">Real-time utilization tracker</p>
+            </div>
+            <a href="/budgets.html" class="text-xs font-semibold text-emerald-500 hover:underline">Manage</a>
+          </div>
+          <div id="dashboard-budget-widget"></div>
+        </div>
+
+        <div class="lg:col-span-4 oxy-card p-5">
+          <h3 class="text-base font-bold text-slate-900 dark:text-white mb-1">Spending Insights</h3>
+          <p class="text-xs text-slate-500 dark:text-slate-400 mb-4">Calculated live from your SQLite records</p>
+          <div id="dashboard-insights" class="space-y-3"></div>
+        </div>
+      </section>
+
+      <!-- Recent Transactions -->
+      <section class="oxy-card p-5">
+        <div class="flex items-center justify-between mb-4">
+          <div>
+            <h3 class="text-base font-bold text-slate-900 dark:text-white">Recent Transactions</h3>
+            <p class="text-xs text-slate-500 dark:text-slate-400">Latest activity in the selected period</p>
+          </div>
+          <a href="/transactions.html" class="oxy-btn-secondary text-xs py-2 px-3">View All</a>
+        </div>
+        <div class="table-scroll">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="border-b border-slate-200 dark:border-slate-800 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                <th class="pb-2.5 pr-3">Transaction</th>
+                <th class="pb-2.5 px-2 hidden sm:table-cell">Category</th>
+                <th class="pb-2.5 px-2">Date</th>
+                <th class="pb-2.5 pl-2 text-right">Amount</th>
+              </tr>
+            </thead>
+            <tbody id="dashboard-recent-tx"></tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- Quick Add Transaction Modal -->
+  <div id="quick-add-modal" class="hidden oxy-modal-backdrop">
+    <div class="oxy-modal-panel max-w-lg p-6" role="dialog" aria-modal="true" aria-labelledby="quick-add-title">
+      <div class="flex items-center justify-between mb-5">
+        <h3 id="quick-add-title" class="text-lg font-bold text-slate-900 dark:text-white">Quick Add Transaction</h3>
+        <button type="button" data-close-quick class="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100 dark:hover:bg-navy-800">
+          <i data-lucide="x" class="w-5 h-5"></i>
+        </button>
+      </div>
+      <form id="quick-add-form" class="space-y-4">
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label for="quick-type" class="oxy-label">Type</label>
+            <select id="quick-type" class="oxy-input" required>
+              <option value="expense">Expense</option>
+              <option value="income">Income</option>
+            </select>
+          </div>
+          <div>
+            <label for="quick-amount" class="oxy-label">Amount</label>
+            <input id="quick-amount" type="number" step="0.01" min="0.01" required placeholder="450.00" class="oxy-input" />
+          </div>
+        </div>
+        <div>
+          <label for="quick-title" class="oxy-label">Title</label>
+          <input id="quick-title" type="text" maxlength="140" required placeholder="e.g., Groceries, Monthly Salary" class="oxy-input" />
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label for="quick-category" class="oxy-label">Category</label>
+            <select id="quick-category" class="oxy-input" required></select>
+          </div>
+          <div>
+            <label for="quick-date" class="oxy-label">Date</label>
+            <input id="quick-date" type="date" required class="oxy-input" />
+          </div>
+        </div>
+        <div>
+          <label for="quick-desc" class="oxy-label">Description (optional)</label>
+          <input id="quick-desc" type="text" maxlength="500" placeholder="Short description" class="oxy-input" />
+        </div>
+        <div>
+          <label for="quick-notes" class="oxy-label">Notes (optional)</label>
+          <textarea id="quick-notes" rows="2" maxlength="500" placeholder="Extra notes..." class="oxy-input"></textarea>
+        </div>
+        <div class="flex items-center justify-end gap-2.5 pt-2">
+          <button type="button" data-close-quick class="oxy-btn-secondary">Cancel</button>
+          <button id="quick-submit" type="submit" class="oxy-btn-primary">Save Transaction</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="/vendor/lucide/lucide.min.js"></script>
+  <script src="/vendor/chart.js/chart.umd.min.js"></script>
+  <script src="/js/api.js"></script>
+  <script src="/js/app.js"></script>
+  <script src="/js/dashboard.js"></script>
+</body>
+</html>

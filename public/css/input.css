@@ -1,0 +1,110 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    scroll-behavior: smooth;
+  }
+
+  body {
+    @apply bg-slate-50 text-slate-900 dark:bg-navy-950 dark:text-slate-100 antialiased transition-colors duration-200;
+  }
+
+  /* Custom refined scrollbar */
+  ::-webkit-scrollbar {
+    width: 7px;
+    height: 7px;
+  }
+  ::-webkit-scrollbar-track {
+    @apply bg-transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    @apply bg-slate-300 dark:bg-navy-700 rounded-full hover:bg-slate-400 dark:hover:bg-navy-600;
+  }
+}
+
+@layer components {
+  .oxy-card {
+    @apply bg-white dark:bg-navy-900 border border-slate-200/80 dark:border-slate-800/80 rounded-2xl shadow-card-light dark:shadow-card transition-all duration-200;
+  }
+
+  .oxy-card-hover {
+    @apply oxy-card hover:border-emerald-500/40 dark:hover:border-emerald-500/40;
+  }
+
+  .oxy-input {
+    @apply w-full rounded-xl bg-slate-50 dark:bg-navy-950/70 border border-slate-300 dark:border-slate-700/80
+           px-3.5 py-2.5 text-sm text-slate-900 dark:text-slate-100 placeholder-slate-400 dark:placeholder-slate-500
+           focus:outline-none focus:ring-2 focus:ring-emerald-500/50 focus:border-emerald-500 transition-all;
+  }
+
+  .oxy-label {
+    @apply block text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-400 mb-1.5;
+  }
+
+  .oxy-btn-primary {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-500 hover:bg-emerald-400
+           active:bg-emerald-600 text-emerald-950 font-semibold text-sm px-4 py-2.5
+           shadow-glow transition-all duration-150 disabled:opacity-50 disabled:cursor-not-allowed;
+  }
+
+  .oxy-btn-secondary {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl bg-slate-100 hover:bg-slate-200
+           dark:bg-navy-800 dark:hover:bg-navy-700 text-slate-800 dark:text-slate-100
+           border border-slate-200 dark:border-slate-700/80 font-medium text-sm px-4 py-2.5
+           transition-all duration-150 disabled:opacity-50 disabled:cursor-not-allowed;
+  }
+
+  .oxy-btn-danger {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl bg-rose-500/15 hover:bg-rose-500
+           text-rose-600 dark:text-rose-400 hover:text-white border border-rose-500/30
+           font-semibold text-sm px-4 py-2.5 transition-all duration-150 disabled:opacity-50;
+  }
+
+  .oxy-nav-link {
+    @apply flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm font-medium
+           text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-navy-800/80
+           hover:text-slate-900 dark:hover:text-white transition-all duration-150;
+  }
+
+  .oxy-nav-link.active {
+    @apply bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 font-semibold
+           border border-emerald-500/25;
+  }
+
+  .oxy-badge-income {
+    @apply inline-flex items-center gap-1 rounded-full bg-emerald-500/15 text-emerald-700 dark:text-emerald-400
+           px-2.5 py-0.5 text-xs font-semibold;
+  }
+
+  .oxy-badge-expense {
+    @apply inline-flex items-center gap-1 rounded-full bg-rose-500/15 text-rose-700 dark:text-rose-400
+           px-2.5 py-0.5 text-xs font-semibold;
+  }
+
+  .oxy-skeleton {
+    @apply animate-pulse bg-slate-200 dark:bg-navy-800 rounded-lg;
+  }
+
+  .oxy-modal-backdrop {
+    @apply fixed inset-0 z-50 bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-4;
+  }
+
+  .oxy-modal-panel {
+    @apply bg-white dark:bg-navy-900 border border-slate-200 dark:border-slate-800 rounded-2xl
+           shadow-2xl w-full max-h-[90vh] overflow-y-auto;
+  }
+}
+
+.auth-bg {
+  background-image:
+    radial-gradient(ellipse 80% 50% at 20% 20%, rgba(16, 185, 129, 0.14), transparent 60%),
+    radial-gradient(ellipse 60% 40% at 85% 80%, rgba(5, 150, 105, 0.12), transparent 55%);
+}
+
+.table-scroll {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}

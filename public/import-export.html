@@ -1,0 +1,339 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Import / Export — OXYGEN</title>
+  <link rel="icon" type="image/svg+xml" href="/assets/logo.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body class="min-h-screen flex">
+  <div id="oxy-sidebar-mount"></div>
+
+  <div class="flex-1 flex flex-col min-w-0">
+    <div id="oxy-header-mount"></div>
+
+    <main class="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl w-full mx-auto space-y-6">
+      <!-- Import Section -->
+      <section class="oxy-card p-6 space-y-5">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 class="text-lg font-bold text-slate-900 dark:text-white">Universal Statement Import</h2>
+            <p class="text-xs text-slate-500 dark:text-slate-400">Import PDF, Excel, CSV/TSV/TXT, UPI app statements, or pasted SMS alerts (up to 10 MB / 10,000 rows).</p>
+          </div>
+          <a href="/api/import/csv/template" class="oxy-btn-secondary text-xs py-2">
+            <i data-lucide="file-down" class="w-4 h-4"></i>
+            Download Sample CSV
+          </a>
+        </div>
+
+        <!-- Supported apps & formats badges -->
+        <div class="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold">
+          <span class="px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">PDF (incl. Protected)</span>
+          <span class="px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">Excel (.xlsx/.xls)</span>
+          <span class="px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border border-emerald-500/20">CSV / TSV / TXT</span>
+          <span class="px-2.5 py-1 rounded-full bg-slate-100 dark:bg-navy-800 text-slate-600 dark:text-slate-300">PhonePe</span>
+          <span class="px-2.5 py-1 rounded-full bg-slate-100 dark:bg-navy-800 text-slate-600 dark:text-slate-300">Google Pay</span>
+          <span class="px-2.5 py-1 rounded-full bg-slate-100 dark:bg-navy-800 text-slate-600 dark:text-slate-300">Paytm</span>
+          <span class="px-2.5 py-1 rounded-full bg-slate-100 dark:bg-navy-800 text-slate-600 dark:text-slate-300">Amazon Pay</span>
+          <span class="px-2.5 py-1 rounded-full bg-slate-100 dark:bg-navy-800 text-slate-600 dark:text-slate-300">BHIM</span>
+          <span class="px-2.5 py-1 rounded-full bg-slate-100 dark:bg-navy-800 text-slate-600 dark:text-slate-300">HDFC / SBI / ICICI / Axis / Kotak</span>
+        </div>
+
+        <!-- Mode Tabs -->
+        <div class="inline-flex p-1 rounded-xl bg-slate-100 dark:bg-navy-950 border border-slate-200 dark:border-slate-800">
+          <button id="tab-upload-file" type="button" class="px-4 py-1.5 rounded-lg text-xs font-semibold bg-emerald-500 text-emerald-950 transition">
+            Upload File (PDF / Excel / CSV)
+          </button>
+          <button id="tab-paste-text" type="button" class="px-4 py-1.5 rounded-lg text-xs font-medium text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition">
+            Paste UPI / SMS Text
+          </button>
+        </div>
+
+        <!-- Tab Panel 1: Dropzone -->
+        <div id="panel-upload-file" class="space-y-4">
+          <div id="csv-dropzone" class="border-2 border-dashed border-slate-300 dark:border-slate-700 hover:border-emerald-500 rounded-2xl p-8 sm:p-10 text-center cursor-pointer transition-all bg-slate-50/70 dark:bg-navy-950/40">
+            <input id="csv-file-input" type="file" accept=".pdf,.xlsx,.xls,.ods,.csv,.tsv,.txt,application/pdf,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,application/vnd.ms-excel" class="hidden" />
+            <div class="w-14 h-14 mx-auto rounded-2xl bg-emerald-500/15 text-emerald-500 flex items-center justify-center mb-4">
+              <i data-lucide="upload-cloud" class="w-7 h-7"></i>
+            </div>
+            <p class="text-base font-bold text-slate-900 dark:text-white">Drag & drop any bank or UPI statement here</p>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mt-1 mb-4">Automatically detects columns, skips bank header banners, filters failed UPI attempts, and auto-categorizes merchants.</p>
+            <button id="btn-browse-csv" type="button" class="oxy-btn-primary">
+              <i data-lucide="folder-open" class="w-4 h-4"></i>
+              Browse Statement File
+            </button>
+          </div>
+
+          <!-- Optional PDF Password Unlock Box (shown automatically when a PDF is encrypted) -->
+          <div id="pdf-password-box" class="hidden p-4 rounded-xl bg-amber-500/10 border border-amber-500/30 flex flex-wrap items-end gap-3">
+            <div class="flex-1 min-w-[220px]">
+              <label for="pdf-password-input" class="oxy-label text-amber-600 dark:text-amber-400">PDF Password Required</label>
+              <input id="pdf-password-input" type="password" placeholder="Enter password to unlock this PDF statement" class="oxy-input py-2" />
+              <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-1">Common bank PDF formats: DOB (DDMMYYYY) or Customer ID / first 4 letters of name + DOB.</p>
+            </div>
+            <button id="btn-unlock-pdf" type="button" class="oxy-btn-primary py-2">
+              <i data-lucide="unlock" class="w-4 h-4"></i>
+              Unlock & Parse PDF
+            </button>
+          </div>
+        </div>
+
+        <!-- Tab Panel 2: Paste UPI / SMS Text -->
+        <div id="panel-paste-text" class="hidden space-y-3">
+          <label for="paste-statement-input" class="oxy-label">Paste UPI Statement Lines, Bank Alerts, SMS Messages, or CSV Text</label>
+          <textarea id="paste-statement-input" rows="7" class="oxy-input font-mono text-xs leading-relaxed" placeholder="Example:
+Dec 20, 2026 Paid to Swiggy UTR No. 635412345678 DEBIT ₹450.00
+21 Dec, 2026 Received from Rahul Sharma UPI Transaction ID 9876543210 CREDIT ₹2,000.00
+Debited Rs.1,299.00 from A/c XX4321 on 22-12-26 to Amazon Pay via UPI Ref 5544332211"></textarea>
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <span class="text-xs text-slate-500">Works with copy-pasted PhonePe, GPay, Paytm, bank SMS alerts, or CSV text.</span>
+            <button id="btn-parse-text" type="button" class="oxy-btn-primary">
+              <i data-lucide="sparkles" class="w-4 h-4"></i>
+              Parse & Preview Text
+            </button>
+          </div>
+        </div>
+
+        <!-- Upload progress -->
+        <div id="upload-progress-wrap" class="hidden">
+          <div class="flex items-center justify-between text-xs mb-1">
+            <span id="upload-progress-text" class="font-medium text-slate-600 dark:text-slate-300">Uploading...</span>
+          </div>
+          <div class="h-2 w-full rounded-full bg-slate-200 dark:bg-navy-800 overflow-hidden">
+            <div id="upload-progress-bar" class="h-full bg-emerald-500 transition-all duration-300" style="width:0%"></div>
+          </div>
+        </div>
+
+        <!-- Selected file metadata -->
+        <div id="selected-file-info" class="hidden flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/25">
+          <div class="flex items-center gap-3">
+            <i data-lucide="file-spreadsheet" class="w-5 h-5 text-emerald-500 shrink-0"></i>
+            <div>
+              <div class="flex flex-wrap items-center gap-2">
+                <p id="file-name-display" class="text-sm font-bold text-slate-900 dark:text-white"></p>
+                <span id="detected-source-badge" class="hidden text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500 text-emerald-950"></span>
+              </div>
+              <p id="file-size-display" class="text-xs text-slate-500 dark:text-slate-400"></p>
+              <p id="parser-note-display" class="hidden text-xs text-emerald-600 dark:text-emerald-400 font-medium mt-0.5"></p>
+            </div>
+          </div>
+          <button id="btn-clear-csv" type="button" class="text-xs font-semibold text-rose-500 hover:underline">Remove</button>
+        </div>
+
+        <!-- Wizard Steps: Preview, Mapping, Validation, Confirmation -->
+        <div id="csv-wizard-steps" class="hidden space-y-6 pt-2">
+          <!-- Step: Date Format & Column Mapping -->
+          <div class="p-4 rounded-xl bg-slate-50 dark:bg-navy-950/60 border border-slate-200 dark:border-slate-800 space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h3 class="text-sm font-bold text-slate-900 dark:text-white">Column Mapping & Date Format</h3>
+                <p class="text-xs text-slate-500">Auto-detected columns are pre-selected. Adjust manually if needed.</p>
+              </div>
+              <div class="flex items-center gap-2">
+                <label for="csv-date-format" class="text-xs font-semibold text-slate-500">Date Format:</label>
+                <select id="csv-date-format" class="oxy-input w-auto py-1.5 text-xs">
+                  <option value="AUTO">AUTO (Smart Detect)</option>
+                  <option value="YYYY-MM-DD">YYYY-MM-DD</option>
+                  <option value="DD/MM/YYYY">DD/MM/YYYY</option>
+                  <option value="MM/DD/YYYY">MM/DD/YYYY</option>
+                </select>
+                <button id="btn-revalidate" type="button" class="oxy-btn-secondary py-1.5 px-3 text-xs">Re-validate</button>
+              </div>
+            </div>
+            <div id="mapping-grid" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3"></div>
+          </div>
+
+          <!-- Raw CSV Preview -->
+          <div>
+            <h3 class="text-sm font-bold text-slate-900 dark:text-white mb-2">Raw CSV Preview (first 8 rows)</h3>
+            <div class="table-scroll rounded-xl border border-slate-200 dark:border-slate-800">
+              <table class="w-full text-left border-collapse">
+                <thead id="raw-preview-head" class="bg-slate-50 dark:bg-navy-950/60"></thead>
+                <tbody id="raw-preview-body"></tbody>
+              </table>
+            </div>
+          </div>
+
+          <!-- Mapping Error -->
+          <div id="mapping-error-box" class="hidden p-4 rounded-xl bg-rose-500/15 border border-rose-500/30 text-sm text-rose-500 font-medium"></div>
+
+          <!-- Validation Summary -->
+          <div id="validation-summary-wrap" class="space-y-4">
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <div class="p-3.5 rounded-xl bg-slate-100 dark:bg-navy-800/70">
+                <p class="text-xs text-slate-500">Total Rows</p>
+                <p id="val-total" class="text-xl font-extrabold text-slate-900 dark:text-white">0</p>
+              </div>
+              <div class="p-3.5 rounded-xl bg-emerald-500/10 border border-emerald-500/20">
+                <p class="text-xs text-emerald-500 font-semibold">Valid New</p>
+                <p id="val-valid" class="text-xl font-extrabold text-emerald-500">0</p>
+              </div>
+              <div class="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/20">
+                <p class="text-xs text-amber-500 font-semibold">Duplicates</p>
+                <p id="val-dup" class="text-xl font-extrabold text-amber-500">0</p>
+              </div>
+              <div class="p-3.5 rounded-xl bg-rose-500/10 border border-rose-500/20">
+                <p class="text-xs text-rose-500 font-semibold">Invalid</p>
+                <p id="val-invalid" class="text-xl font-extrabold text-rose-500">0</p>
+              </div>
+            </div>
+
+            <!-- Valid Preview -->
+            <div>
+              <h4 class="text-xs font-bold uppercase tracking-wider text-emerald-500 mb-2">Valid Transactions Sample</h4>
+              <div class="table-scroll rounded-xl border border-slate-200 dark:border-slate-800">
+                <table class="w-full text-left border-collapse">
+                  <thead class="bg-slate-50 dark:bg-navy-950/60 text-[11px] uppercase text-slate-500">
+                    <tr>
+                      <th class="px-3 py-2">Date</th>
+                      <th class="px-3 py-2">Title</th>
+                      <th class="px-3 py-2">Type</th>
+                      <th class="px-3 py-2">Category</th>
+                      <th class="px-3 py-2 text-right">Amount</th>
+                    </tr>
+                  </thead>
+                  <tbody id="valid-preview-body"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <!-- Duplicates Preview -->
+            <div id="dup-preview-section" class="hidden">
+              <h4 class="text-xs font-bold uppercase tracking-wider text-amber-500 mb-2">Potential Duplicate Rows Detected</h4>
+              <div class="table-scroll rounded-xl border border-amber-500/30 bg-amber-500/5">
+                <table class="w-full text-left border-collapse">
+                  <thead class="text-[11px] uppercase text-amber-500">
+                    <tr>
+                      <th class="px-3 py-2">Row</th>
+                      <th class="px-3 py-2">Date</th>
+                      <th class="px-3 py-2">Title</th>
+                      <th class="px-3 py-2 text-right">Amount</th>
+                      <th class="px-3 py-2">Reason</th>
+                    </tr>
+                  </thead>
+                  <tbody id="dup-preview-body"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <!-- Invalid Preview -->
+            <div id="invalid-preview-section" class="hidden">
+              <h4 class="text-xs font-bold uppercase tracking-wider text-rose-500 mb-2">Invalid Rows (Will be skipped & logged in error CSV)</h4>
+              <div class="table-scroll rounded-xl border border-rose-500/30 bg-rose-500/5">
+                <table class="w-full text-left border-collapse">
+                  <thead class="text-[11px] uppercase text-rose-500">
+                    <tr>
+                      <th class="px-3 py-2">Row</th>
+                      <th class="px-3 py-2">Date</th>
+                      <th class="px-3 py-2">Title</th>
+                      <th class="px-3 py-2">Validation Errors</th>
+                    </tr>
+                  </thead>
+                  <tbody id="invalid-preview-body"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <!-- Confirm bar -->
+            <div class="flex flex-wrap items-center justify-between gap-4 pt-4 border-t border-slate-200 dark:border-slate-800">
+              <label class="inline-flex items-center gap-2.5 text-sm text-slate-700 dark:text-slate-300 cursor-pointer">
+                <input id="skip-duplicates-toggle" type="checkbox" checked class="w-4 h-4 rounded text-emerald-500 focus:ring-emerald-500" />
+                <span>Skip potential duplicate rows automatically (recommended)</span>
+              </label>
+              <button id="btn-confirm-import" type="button" class="oxy-btn-primary">
+                Confirm & Import
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- Result banner -->
+        <div id="csv-import-result" class="hidden"></div>
+      </section>
+
+      <!-- Export Section -->
+      <section class="oxy-card p-6 space-y-4">
+        <div class="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 class="text-lg font-bold text-slate-900 dark:text-white">Export Transactions to CSV</h2>
+            <p class="text-xs text-slate-500 dark:text-slate-400">UTF-8 encoded CSV with formula-injection protection and exact escaping.</p>
+          </div>
+          <button id="btn-export-all" type="button" class="oxy-btn-secondary text-xs py-2">
+            <i data-lucide="download" class="w-4 h-4"></i>
+            Export All Transactions
+          </button>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 items-end">
+          <div>
+            <label for="exp-type" class="oxy-label">Type</label>
+            <select id="exp-type" class="oxy-input py-2">
+              <option value="">All Types</option>
+              <option value="income">Income Only</option>
+              <option value="expense">Expenses Only</option>
+            </select>
+          </div>
+          <div>
+            <label for="exp-category" class="oxy-label">Category</label>
+            <select id="exp-category" class="oxy-input py-2"></select>
+          </div>
+          <div>
+            <label for="exp-month" class="oxy-label">Month</label>
+            <select id="exp-month" class="oxy-input py-2"></select>
+          </div>
+          <div>
+            <label for="exp-year" class="oxy-label">Year</label>
+            <select id="exp-year" class="oxy-input py-2"></select>
+          </div>
+          <div>
+            <label for="exp-start" class="oxy-label">From Date</label>
+            <input id="exp-start" type="date" class="oxy-input py-2" />
+          </div>
+          <div>
+            <label for="exp-end" class="oxy-label">To Date</label>
+            <input id="exp-end" type="date" class="oxy-input py-2" />
+          </div>
+        </div>
+        <div class="flex justify-end">
+          <button id="btn-export-csv" type="button" class="oxy-btn-primary">
+            <i data-lucide="file-output" class="w-4 h-4"></i>
+            Download Filtered CSV
+          </button>
+        </div>
+      </section>
+
+      <!-- Import History -->
+      <section class="oxy-card overflow-hidden">
+        <div class="px-6 py-4 border-b border-slate-200 dark:border-slate-800">
+          <h2 class="text-base font-bold text-slate-900 dark:text-white">Import History</h2>
+        </div>
+        <div class="table-scroll">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="bg-slate-50 dark:bg-navy-950/60 border-b border-slate-200 dark:border-slate-800 text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+                <th class="py-3 px-4">Filename</th>
+                <th class="py-3 px-4">Date (UTC)</th>
+                <th class="py-3 px-4 text-right">Total</th>
+                <th class="py-3 px-4 text-right">Imported</th>
+                <th class="py-3 px-4 text-right">Failed</th>
+                <th class="py-3 px-4">Status</th>
+                <th class="py-3 px-4 text-right">Report</th>
+              </tr>
+            </thead>
+            <tbody id="import-history-body"></tbody>
+          </table>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script src="/vendor/lucide/lucide.min.js"></script>
+  <script src="/js/api.js"></script>
+  <script src="/js/app.js"></script>
+  <script src="/js/import-export.js"></script>
+</body>
+</html>

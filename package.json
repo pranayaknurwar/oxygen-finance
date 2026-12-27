@@ -1,0 +1,43 @@
+{
+  "name": "oxygen-expense-tracker",
+  "version": "1.0.0",
+  "description": "OXYGEN - Production-ready personal finance and expense tracking web application built with Node.js, Express, SQLite, Tailwind CSS, and Vanilla JS.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node --watch server.js",
+    "db:init": "node scripts/init-db.js",
+    "build:css": "tailwindcss -i ./public/css/input.css -o ./public/css/style.css --minify",
+    "watch:css": "tailwindcss -i ./public/css/input.css -o ./public/css/style.css --watch",
+    "test": "node --test tests/*.test.js"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "keywords": [
+    "expense-tracker",
+    "personal-finance",
+    "sqlite",
+    "express",
+    "tailwind",
+    "render"
+  ],
+  "license": "MIT",
+  "dependencies": {
+    "bcrypt": "^5.1.1",
+    "better-sqlite3": "^12.4.1",
+    "chart.js": "^4.4.8",
+    "dotenv": "^16.4.7",
+    "express": "^4.21.2",
+    "express-rate-limit": "^7.5.0",
+    "express-session": "^1.18.1",
+    "helmet": "^8.0.0",
+    "lucide": "^0.475.0",
+    "multer": "^2.0.2",
+    "pdfjs-dist": "^6.5.438",
+    "xlsx": "^0.18.5"
+  },
+  "devDependencies": {
+    "tailwindcss": "^3.4.17"
+  }
+}
