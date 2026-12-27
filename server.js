@@ -14,9 +14,20 @@ try {
 const app = createApp();
 const server = app.listen(config.PORT, config.HOST, () => {
   console.log(
-    `[OXYGEN] Server running on http://${config.HOST}:${config.PORT} (${config.NODE_ENV})`
+    `[OXYGEN] Server running at http://localhost:${config.PORT} (${config.NODE_ENV})`
   );
   console.log(`[OXYGEN] Database path: ${config.DATABASE_PATH}`);
+});
+
+server.on('error', (err) => {
+  if (err && err.code === 'EADDRINUSE') {
+    console.error(
+      `[OXYGEN] Port ${config.PORT} is already in use. Open http://localhost:${config.PORT} or stop the other process first.`
+    );
+    process.exit(1);
+  }
+  console.error('[OXYGEN] Server error:', err);
+  process.exit(1);
 });
 
 let shuttingDown = false;
